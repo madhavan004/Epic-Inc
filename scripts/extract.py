@@ -3,16 +3,12 @@ import json
 import re
 from pathlib import Path
 
-import pymupdf  # PyMuPDF
+import pymupdf  
 
 SOURCES = Path("data/sources")
 MIN_CHARS = 50
 
-# Running footers in this book (one per page, always the last line):
-#   odd pages : "R. K. Nichols, J.J.C.H. Ryan, ... J.P. Hood  |  103"
-#   even pages: "104  |  Chapter 3: Understanding Hostile Use ..."
-#   front matter: "Unmanned Aircraft Systems in the Cyber Domain  |  xliii"
-#                 "xliv  |  Abbreviations: Acronyms"
+
 PAGE_NUM = r"(?:\d+|[ivxlcdm]+)"
 FOOTER_PATTERNS = [
     re.compile(rf"^R\. ?K\. Nichols.*\|\s*{PAGE_NUM}$", re.I),
