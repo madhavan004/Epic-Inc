@@ -30,8 +30,10 @@ class HybridRetriever:
 
     def _init_bm25(self):
         """Initialize BM25 index on the vector store chunks."""
-        if not self.vector_store.chunks and self.vector_store.is_indexed():
-            self.vector_store.load()
+        if not self.vector_store.chunks:
+            if not self.vector_store.load_chunks_only():
+                if self.vector_store.is_indexed():
+                    self.vector_store.load()
 
         if self.vector_store.chunks:
             print("Initializing BM25 index over chunks...")

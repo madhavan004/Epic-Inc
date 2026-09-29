@@ -56,16 +56,29 @@ class VectorStore:
         """Check if index and chunks files exist on disk."""
         return self.index_path.exists() and self.chunks_path.exists()
 
+    def load_chunks_only(self) -> bool:
+        """Load chunks from disk if chunks file exists."""
+        if not self.chunks_path.exists():
+            return False
+        try:
+            with open(self.chunks_path, "r", encoding="utf-8") as f:
+                self.chunks = json.load(f)
+            return True
+        except Exception as e:
+            print(f"Error loading chunks: {e}")
+            return False
+
     def load(self) -> bool:
         """Load index and chunks from disk if available."""
-        if not self.is_indexed():
+        if not self.chunks and self.chunks_path.exists():
+            self.load_chunks_only()
+
+        if not self.index_path.exists():
             return False
 
         try:
             print(f"Loading FAISS index from {self.index_path}...")
             self.index = faiss.read_index(str(self.index_path))
-            with open(self.chunks_path, "r", encoding="utf-8") as f:
-                self.chunks = json.load(f)
             print(f"Loaded {len(self.chunks)} chunks and FAISS index with {self.index.ntotal} vectors.")
             return True
         except Exception as e:
