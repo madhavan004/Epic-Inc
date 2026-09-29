@@ -76,7 +76,10 @@ Epic-Inc/
 │   └── sessions/                  # Persistent chat session JSON files
 ├── scripts/
 │   ├── extract.py                 # PDF extraction & cleaning script
-│   └── EXTRACTION_REPORT.md       # Corpus extraction findings and stats
+│   ├── EXTRACTION_REPORT.md       # Corpus extraction findings and stats
+│   ├── retrieval_checker.py       # Single-question retrieval inspector (Assignment 2)
+│   ├── eval_runner.py             # 45-question automated evaluation runner (Assignment 2)
+│   └── FAILURE_LOG.md             # Documented failures, fixes & regression log (Assignment 2)
 └── app/
     ├── __init__.py                # App package initializer
     ├── config.py                  # Global settings, paths, pricing constants
