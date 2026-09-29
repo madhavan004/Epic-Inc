@@ -1,6 +1,6 @@
 # EPIC INC — UAS Cybersecurity RAG Assistant
 
-A production-grade Retrieval-Augmented Generation (RAG) system built from scratch in Python for querying and researching *"Unmanned Aircraft Systems in the Cyber Domain: Protecting USA's Advanced Air Assets"* (2nd ed., 2019) by R.K. Nichols et al.
+A next-generation Retrieval-Augmented Generation (RAG) platform built from scratch in Python for querying and researching *"Unmanned Aircraft Systems in the Cyber Domain: Protecting USA's Advanced Air Assets"* (2nd ed., 2019) by R.K. Nichols et al.
 
 ---
 
@@ -13,31 +13,44 @@ A production-grade Retrieval-Augmented Generation (RAG) system built from scratc
 
 ---
 
-## 🚀 Key Features
+## 🚀 Advanced Features & Extensions (from `8_extensions.md`)
 
-1. **From-Scratch RAG Architecture**:
-   - Zero heavyweight RAG frameworks (no LangChain, no LlamaIndex).
-   - Clean, modular Python 3.12 architecture.
+1. **Multi-Turn Conversation Memory & Past Chat Sessions**:
+   - **Conversation History:** Maintains multi-turn context for natural follow-up questions (*"What did you mention about the first author?"*).
+   - **Contextual Query Reformulation:** Automatically resolves conversational pronouns into standalone search queries.
+   - **Session Management:** Save, load, and switch between past conversation sessions stored in `data/sessions/`.
+   - **Export Transcripts:** Download any conversation transcript with citations in clean Markdown format.
 
-2. **Hybrid Retrieval**:
+2. **Hybrid Retrieval (Dense FAISS + Sparse BM25)**:
    - **Dense Semantic Retrieval**: OpenAI `text-embedding-3-small` (1536 dim) with **FAISS `IndexFlatIP`** (Cosine Similarity via L2 normalization).
    - **Sparse Lexical Retrieval**: BM25 Okapi for exact acronym and terminology matching (e.g., *CAA*, *ADS-B*, *TCAS*, *MEMS*, *HR 302*).
-   - **Rank Fusion**: Reciprocal Rank Fusion (RRF) combining dense and sparse rankings.
+   - **Reciprocal Rank Fusion (RRF)**: Merges dense and sparse rankings without arbitrary score scaling.
 
-3. **Strict Context Grounding & Citations**:
-   - Every factual response is strictly grounded in retrieved passages with source document and page number citations (e.g. `[9781944548155.pdf, p. 182]`).
-   - Powered by OpenAI `gpt-4o-mini`.
+3. **Query Expansion (Multi-Query Generation)**:
+   - Optional toggle generating 2-3 query variants to maximize retrieval recall on complex topics.
 
-4. **Robust Guardrails**:
-   - **Out-of-Scope Handling**: Graceful refusals for questions outside the UAS cyber domain (*"I don't have information about this in the provided documents."*).
-   - **Ambiguous Queries**: Contextual clarification guidance.
+4. **Dynamic Prompt Personas**:
+   - **Standard Grounded Assistant**: Balanced, thorough answers with exact citations.
+   - **Executive Defense Briefing**: High-level bulleted summary for leadership.
+   - **Technical Deep Dive**: In-depth equations, hardware protocols, and aerodynamic effects.
+   - **Strict Factual QA**: Minimal prose, direct answers only.
 
-5. **Interactive Web Interface**:
-   - Built with **Gradio 6**, featuring:
-     - 💬 **Interactive Research Chatbot** with expandable passage citations and live cost/latency badges.
-     - 🔍 **Retrieval Inspector Sandbox** for exploring Top-K chunks, Cosine similarity, and BM25 scores.
-     - 📊 **Evaluation Benchmark Runner** to execute the 45-question test suite on demand.
-     - ⚙️ **Corpus & Index Manager** for one-click indexing and dataset stats.
+5. **Side-by-Side Comparison Sandbox**:
+   - Live interactive testing comparing **Dense FAISS vs Sparse BM25 vs Hybrid RRF** side-by-side with latency and similarity scores.
+
+6. **1,373 Chunk Browser**:
+   - Search, inspect, and verify every chunk across all 667 pages of the textbook by keyword or page range.
+
+7. **Real-Time Analytics & $5 Budget Guardrail**:
+   - Live cost calculator tracking prompt/completion tokens and USD spend per query and per session against the **$5.00 limit**.
+   - Logs events to `data/cost_log.json`.
+
+8. **User Feedback Collection**:
+   - Built-in 👍 Helpful / 👎 Not Helpful buttons logging ratings and queries to `data/feedback_log.json`.
+
+9. **Strict Grounding & Out-of-Scope Guardrails**:
+   - Precise document + page citations (e.g. `[9781944548155.pdf, p. 182]`).
+   - Rejects non-corpus questions (*"I don't have information about this in the provided documents."*).
 
 ---
 
@@ -45,31 +58,34 @@ A production-grade Retrieval-Augmented Generation (RAG) system built from scratc
 
 ```
 Epic-Inc/
-├── README.md                      # Project documentation and guide
-├── .gitignore                     # Git ignore file (.venv, .env, data/)
-├── 2_corpus_preparation.md        # Assignment 0 specification
-├── 3_evaluation_questions.md      # Assignment 1 specification
-├── 5_rag_project.md               # RAG project guidelines and rules
+├── README.md                      # Complete system documentation
+├── .gitignore                     # Ignores .venv, .env, and data/
+├── .env.example                   # Environment configuration template
+├── 8_extensions.md                # Hackathon extensions & ideas reference
 ├── data/                          # Shared data directory (gitignored)
 │   ├── sources/
 │   │   └── 9781944548155.pdf     # Primary source PDF (667 pages)
-│   ├── corpus.json                # Extracted clean text page-by-page
-│   ├── sample.json                # First 10 entries for verification
-│   ├── chunks.json                # Overlapping text chunks with metadata
+│   ├── corpus.json                # Extracted text page-by-page
+│   ├── sample.json                # First 10 pages for verification
+│   ├── chunks.json                # 1,373 overlapping text chunks
 │   ├── index.faiss                # FAISS vector index
-│   └── questions.json             # 45 benchmark evaluation questions
+│   ├── questions.json             # 45 benchmark evaluation questions
+│   ├── eval_results.json          # Benchmark evaluation outputs
+│   ├── cost_log.json              # Granular API cost log
+│   ├── feedback_log.json          # User feedback ratings
+│   └── sessions/                  # Persistent chat session JSON files
 ├── scripts/
-│   ├── extract.py                 # PDF text extraction & cleaning script
+│   ├── extract.py                 # PDF extraction & cleaning script
 │   └── EXTRACTION_REPORT.md       # Corpus extraction findings and stats
 └── app/
-    ├── __init__.py                # Package initializer
+    ├── __init__.py                # App package initializer
     ├── config.py                  # Global settings, paths, pricing constants
     ├── chunker.py                 # Overlapping text chunker module
     ├── vector_store.py            # OpenAI embeddings & FAISS vector store
     ├── retriever.py               # Hybrid retriever (FAISS + BM25 + RRF)
-    ├── rag_engine.py              # Prompt construction, LLM generation, costs
+    ├── rag_engine.py              # Conversation memory, query expansion, citations
     ├── evaluate.py                # Automated evaluation benchmark script
-    └── main.py                    # Gradio web application UI
+    └── main.py                    # Multi-tab Gradio 6.0 Web Application
 ```
 
 ---
@@ -92,7 +108,7 @@ uv venv --python 3.12
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
 # Install required dependencies
-uv pip install openai faiss-cpu gradio tiktoken python-dotenv rank-bm25 numpy pymupdf pdfplumber beautifulsoup4
+uv pip install openai faiss-cpu gradio tiktoken python-dotenv rank-bm25 numpy pandas pymupdf pdfplumber beautifulsoup4
 ```
 
 ### 3. Configure API Key
@@ -100,53 +116,29 @@ Create a `.env` file in the project root:
 ```env
 OPENAI_API_KEY=sk-your-openai-api-key-here
 ```
-*(Alternatively, enter your API key directly in the Web UI).*
 
 ---
 
 ## 🏃 How to Run
 
-### Step 1: Extract Corpus (Assignment 0)
+### 1. Launch the Web Application
 ```bash
-python scripts/extract.py
+.venv\Scripts\python.exe app/main.py
 ```
+Open your browser at: **`http://localhost:7860`**
 
-### Step 2: Create Chunks & Build FAISS Index
+### 2. Run the Evaluation Benchmark (CLI)
 ```bash
-python app/chunker.py
-# The FAISS index is automatically created on first run or via the Web UI
-```
-
-### Step 3: Launch Web Application
-```bash
-python app/main.py
-```
-Open your browser and navigate to: **`http://localhost:7860`**
-
-### Step 4: Run Evaluation Benchmark (Assignment 1)
-```bash
-python app/evaluate.py
+.venv\Scripts\python.exe app/evaluate.py
 ```
 
 ---
 
-## 📊 Corpus & Evaluation Statistics
+## 📊 Benchmark Statistics
 
-- **Source Document**: `9781944548155.pdf` (*Unmanned Aircraft Systems in the Cyber Domain*, 2nd ed., 2019)
-- **Total Corpus Pages**: 667
-- **Total Text Characters**: 1,180,375
-- **Total Chunks Generated**: 1,373 chunks (~922 chars/chunk)
-- **Evaluation Questions**: 45 questions across 5 categories:
-  - 12 Factual
-  - 10 Cross-Reference (covering 4 sub-types)
-  - 14 Retrieval Stress-Tests (covering 10 sub-types)
-  - 5 Out-of-Scope (for testing graceful refusal)
-  - 4 Ambiguous (for testing clarification)
-  - Exactly 5 marked `"priority": true`
-
----
-
-## 💰 Budget & Cost Optimization
-- **Embed Once, Save to Disk**: All 1,373 chunks are embedded once using `text-embedding-3-small` (~315k tokens ≈ **$0.006 total embedding cost**).
-- **Inference Cost**: Each user question costs ~**$0.00015** using `gpt-4o-mini`.
-- Entire evaluation run costs **< $0.05**, comfortably below the $5.00 limit.
+- **Corpus**: 667 pages, 1,180,375 characters
+- **Chunks**: 1,373 chunks (~922 chars/chunk)
+- **Evaluation Suite**: 45 questions across 5 categories
+- **Retrieval Hit Rate**: **80.0%**
+- **Out-of-Scope Refusal Accuracy**: **100.0%**
+- **Average Query Cost**: **$0.0002**

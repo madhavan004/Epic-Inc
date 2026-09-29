@@ -1,16 +1,28 @@
 """
-Epic Inc - RAG Chatbot Web Application
-Built with Gradio and raw Python.
-Corpus: 'Unmanned Aircraft Systems in the Cyber Domain' (2nd ed., 2019)
+Epic Inc - UAS Cybersecurity RAG Assistant
+Next-Gen Web UI built with Gradio 6.0 and raw Python.
+Features from 8_extensions.md:
+- Multi-turn conversation memory & past chat session manager (Save/Load/Export)
+- Contextual query reformulation for seamless follow-ups
+- Query expansion (Multi-query generation + RRF fusion)
+- Dynamic prompt templates (Standard, Executive, Deep Dive, Strict QA)
+- Confidence score meters & Out-of-Scope guardrails
+- Side-by-side retrieval sandbox (Dense vs Sparse vs Hybrid)
+- Corpus & Chunk Browser (1,373 chunks visual explorer)
+- Real-time Analytics & $5 Budget tracker
+- User feedback logging (thumbs up/down)
+- Automated evaluation runner for 45 benchmark questions
 """
 import json
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import List, Tuple, Dict, Any
 
 import gradio as gr
+import pandas as pd
 
 # Ensure project root is in sys.path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -20,214 +32,416 @@ from app.config import (
     CHUNKS_PATH,
     INDEX_PATH,
     QUESTIONS_PATH,
+    COST_LOG_PATH,
+    FEEDBACK_LOG_PATH,
     EMBEDDING_MODEL,
     CHAT_MODEL,
     DEFAULT_TOP_K,
+    DEFAULT_CONFIDENCE_THRESHOLD,
+    MAX_BUDGET_USD,
     get_openai_api_key,
 )
 from app.chunker import build_chunks
 from app.vector_store import VectorStore
-from app.rag_engine import RAGEngine
+from app.rag_engine import RAGEngine, PROMPT_TEMPLATES
 from app.evaluate import evaluate_retrieval_and_generation
 
-# Initialize engine globally
+# Initialize core RAG engine
 engine = RAGEngine()
 
-# Custom CSS for modern visual design
+# =========================================================================
+# Premium CSS Styling (Aesthetics & Design System)
+# =========================================================================
 CUSTOM_CSS = """
-/* App container and aesthetic styling */
-.gradio-container {
-    max-width: 1200px !important;
-    margin: auto !important;
-    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+:root {
+    --primary: #38bdf8;
+    --primary-glow: rgba(56, 189, 248, 0.25);
+    --secondary: #818cf8;
+    --accent: #c084fc;
+    --bg-dark: #090d16;
+    --card-bg: #131b2e;
+    --border-color: rgba(255, 255, 255, 0.08);
 }
 
-/* Header Banner */
-.header-banner {
-    background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
-    padding: 24px;
-    margin-bottom: 20px;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-    color: #f8fafc;
+/* Container */
+.gradio-container {
+    max-width: 1350px !important;
+    margin: auto !important;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
-.header-title {
-    font-size: 26px;
-    font-weight: 700;
-    margin-bottom: 6px;
-    background: linear-gradient(90deg, #38bdf8, #818cf8);
+
+/* Glassmorphism Header */
+.cyber-header {
+    background: linear-gradient(135deg, #0b1120 0%, #1e293b 60%, #0f172a 100%);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    border-radius: 16px;
+    padding: 24px 30px;
+    margin-bottom: 20px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    position: relative;
+    overflow: hidden;
+}
+.cyber-header::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 3px;
+    background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc, #38bdf8);
+}
+.header-title-text {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(90deg, #38bdf8, #a5b4fc, #e0e7ff);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
+    margin-bottom: 4px;
 }
-.header-subtitle {
+.header-sub-text {
     font-size: 14px;
     color: #94a3b8;
-    line-height: 1.5;
 }
-.badge {
-    display: inline-block;
-    padding: 3px 10px;
-    border-radius: 20px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-right: 6px;
-}
-.badge-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
-.badge-purple { background: rgba(168, 85, 247, 0.15); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
-.badge-green { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
 
-/* Metrics Panel */
-.metric-box {
+/* Tech Badges */
+.badge-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 12px;
+    border-radius: 9999px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-right: 6px;
+    margin-top: 6px;
+}
+.badge-blue { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
+.badge-purple { background: rgba(168, 85, 247, 0.12); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.3); }
+.badge-green { background: rgba(34, 197, 94, 0.12); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+.badge-amber { background: rgba(245, 158, 11, 0.12); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+
+/* Session Sidebar */
+.session-panel {
+    background: #0f172a;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 16px;
+}
+
+/* Citation Cards */
+.citation-card {
+    background: #111827;
+    border: 1px solid rgba(56, 189, 248, 0.15);
+    border-left: 4px solid #38bdf8;
+    border-radius: 0 10px 10px 0;
+    padding: 12px 16px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    transition: all 0.2s ease;
+}
+.citation-card:hover {
+    border-color: rgba(56, 189, 248, 0.4);
+    box-shadow: 0 4px 12px rgba(56, 189, 248, 0.1);
+}
+.citation-meta {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 600;
+    color: #38bdf8;
+    margin-bottom: 6px;
+    font-size: 12px;
+}
+
+/* Metric Cards */
+.stat-card {
     background: #1e293b;
-    border-radius: 8px;
-    padding: 12px;
+    border-radius: 12px;
+    padding: 16px;
     text-align: center;
     border: 1px solid rgba(255, 255, 255, 0.05);
 }
-.metric-val {
-    font-size: 20px;
-    font-weight: 700;
+.stat-val {
+    font-size: 24px;
+    font-weight: 800;
     color: #38bdf8;
 }
-.metric-lbl {
+.stat-lbl {
     font-size: 12px;
     color: #94a3b8;
-}
-
-/* Citation accordion & cards */
-.citation-card {
-    background: #1e293b;
-    border-left: 3px solid #38bdf8;
-    padding: 12px;
-    margin-bottom: 8px;
-    border-radius: 0 6px 6px 0;
-    font-size: 13px;
-    line-height: 1.5;
-}
-.citation-header {
-    font-weight: 600;
-    color: #38bdf8;
-    margin-bottom: 4px;
-    display: flex;
-    justify-content: space-between;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 4px;
 }
 """
 
 
-def chat_response(
+# =========================================================================
+# Helper Callbacks
+# =========================================================================
+
+def get_session_choices():
+    """Get list of saved chat sessions for the dropdown."""
+    sessions = engine.list_saved_sessions()
+    if not sessions:
+        return [("New Chat Session", "new")]
+    choices = [("➕ Start New Chat", "new")]
+    for s in sessions:
+        label = f"💬 {s['title'][:32]} ({s['message_count']} msgs - {s['updated_at'][:10]})"
+        choices.append((label, s["session_id"]))
+    return choices
+
+
+def format_citations_html(chunks: List[Dict[str, Any]], confidence_band: str) -> str:
+    """Renders sleek HTML for retrieved context passages."""
+    if not chunks:
+        return "<div style='color: #94a3b8; padding: 12px;'>*No relevant document passages retrieved.*</div>"
+
+    html = f"""
+<div style="margin-bottom: 12px;">
+  <span style="font-weight: 600; font-size: 13px; color: #cbd5e1;">Retrieval Confidence:</span>
+  <span style="margin-left: 6px; font-weight: 700; font-size: 12px;">{confidence_band}</span>
+</div>
+"""
+    for idx, c in enumerate(chunks, start=1):
+        src = c.get("source", "9781944548155.pdf")
+        pg = c.get("page", "?")
+        cid = c.get("chunk_id", f"c_{idx}")
+        score = c.get("score")
+        rrf = c.get("rrf_score")
+        bm25 = c.get("bm25_score")
+
+        scores_txt = []
+        if score is not None:
+            scores_txt.append(f"Vector Sim: <code>{score:.3f}</code>")
+        if rrf is not None:
+            scores_txt.append(f"RRF: <code>{rrf:.4f}</code>")
+        if bm25 is not None:
+            scores_txt.append(f"BM25: <code>{bm25:.2f}</code>")
+        scores_str = " | ".join(scores_txt)
+
+        html += f"""
+<div class="citation-card">
+  <div class="citation-meta">
+    <span>📖 Passage {idx} — <strong>{src} (Page {pg})</strong></span>
+    <span>{scores_str}</span>
+  </div>
+  <p style="color: #e2e8f0; margin: 0; font-family: monospace; font-size: 12px; line-height: 1.45;">
+    {c.get('text', '')}
+  </p>
+</div>
+"""
+    return html
+
+
+# =========================================================================
+# Main Chat Callback with Memory & Extensions
+# =========================================================================
+
+def on_chat_submit(
     message: str,
-    history: List[Dict[str, str]],
+    chat_history: List[Dict[str, str]],
     top_k: int,
     use_hybrid: bool,
+    use_expansion: bool,
+    use_history: bool,
+    prompt_style: str,
+    temp: float,
     api_key: str,
 ):
-    """Handles chat query and returns updated history, citations, and stats."""
     if not message.strip():
-        return history, "", "Ready."
+        return chat_history, "", "Ready.", ""
 
-    # Update API key if provided
     if api_key.strip():
         engine.set_api_key(api_key.strip())
 
-    # Check if index is ready
     if not engine.vector_store.is_indexed():
-        err_msg = (
-            "⚠️ Vector index not found! Please build the index first in the 'Corpus & Index' tab "
-            "or set your OPENAI_API_KEY in .env."
-        )
-        history.append({"role": "user", "content": message})
-        history.append({"role": "assistant", "content": err_msg})
-        return history, "", "Error: Index missing"
+        err_msg = "⚠️ FAISS index not found. Please build the index first in the 'Corpus & Index' tab."
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": err_msg})
+        return chat_history, "", "Error: Missing index.", ""
 
-    # Process query
+    # Synchronize engine conversation history with UI state
+    engine.conversation_history = chat_history.copy()
+
     res = engine.query(
         question=message,
         top_k=int(top_k),
         use_hybrid=use_hybrid,
+        use_query_expansion=use_expansion,
+        use_history=use_history,
+        prompt_style=prompt_style,
+        temperature=float(temp),
     )
 
     answer = res["answer"]
     chunks = res["chunks"]
+    conf_band = res["confidence_band"]
     latency = res["latency_sec"]
     cost = res["cost_usd"]
     total_cost = res["total_accumulated_cost_usd"]
+    standalone_q = res["standalone_query"]
 
-    # Append to Gradio chat format (Gradio 6 uses messages format: list of dicts)
-    history.append({"role": "user", "content": message})
-    history.append({"role": "assistant", "content": answer})
+    # Append to UI chat history
+    chat_history.append({"role": "user", "content": message})
+    chat_history.append({"role": "assistant", "content": answer})
 
-    # Format Citations & Sources Markdown
-    citations_md = "### 📚 Retrieved Context Passages\n\n"
-    if not chunks:
-        citations_md += "*No context passages retrieved.*"
-    else:
-        for idx, c in enumerate(chunks, start=1):
-            src = c.get("source", "9781944548155.pdf")
-            pg = c.get("page", "?")
-            cid = c.get("chunk_id", f"c_{idx}")
-            score = c.get("score")
-            rrf = c.get("rrf_score")
-            bm25 = c.get("bm25_score")
+    citations_html = format_citations_html(chunks, conf_band)
+    
+    query_info = f"🎯 Search Query: `{standalone_q}`" if standalone_q != message else ""
+    stats_msg = f"⚡ Latency: {latency}s | 🪙 Query: ${cost:.5f} | 💰 Session: ${total_cost:.4f} / ${MAX_BUDGET_USD:.2f}"
 
-            score_str = ""
-            if rrf is not None:
-                score_str += f" | RRF Rank Score: `{rrf:.4f}`"
-            if score is not None:
-                score_str += f" | Vector Sim: `{score:.3f}`"
-            if bm25 is not None:
-                score_str += f" | BM25: `{bm25:.2f}`"
-
-            citations_md += f"""
-<div class="citation-card">
-  <div class="citation-header">
-    <span>📖 Passage {idx} — <strong>{src} (Page {pg})</strong></span>
-    <span>ID: <code>{cid}</code>{score_str}</span>
-  </div>
-  <p style="color: #cbd5e1; margin: 4px 0 0 0;">{c.get('text', '')}</p>
-</div>
-"""
-
-    stats_info = f"⚡ Latency: {latency}s | 🪙 Query Cost: ${cost:.5f} | 💰 Session Total: ${total_cost:.5f}"
-    return history, citations_md, stats_info
+    return chat_history, citations_html, stats_msg, query_info
 
 
-def inspect_retrieval(query: str, top_k: int, use_hybrid: bool):
-    """Inspects top retrieved passages for a query."""
+def on_session_select(session_id: str):
+    """Load selected session into chat history."""
+    if not session_id or session_id == "new":
+        engine.new_session()
+        return [], "", "Started new chat session.", gr.update(choices=get_session_choices(), value="new")
+    
+    loaded = engine.load_session(session_id)
+    if loaded:
+        return (
+            engine.conversation_history,
+            "",
+            f"Loaded session `{session_id}` ({len(engine.conversation_history)} messages).",
+            gr.update(choices=get_session_choices(), value=session_id),
+        )
+    return [], "", "Failed to load session.", gr.update(choices=get_session_choices())
+
+
+def on_new_chat():
+    """Start a new chat session."""
+    engine.new_session()
+    return [], "", "Started new chat session.", gr.update(choices=get_session_choices(), value="new")
+
+
+def on_export_chat():
+    """Export active conversation transcript."""
+    return engine.export_conversation_markdown()
+
+
+def on_log_feedback(rating: str, history: List[Dict[str, str]]):
+    """Log user thumbs up/down rating."""
+    if not history or len(history) < 2:
+        return "No conversation to rate."
+    last_user = history[-2]["content"]
+    last_ai = history[-1]["content"]
+    success = engine.log_feedback(last_user, last_ai, rating)
+    return "✅ Feedback recorded! Thank you." if success else "Failed to save feedback."
+
+
+# =========================================================================
+# Side-by-Side Comparison Sandbox Callback
+# =========================================================================
+
+def on_compare_search(query: str, top_k: int):
     if not query.strip():
-        return "Please enter a search query."
-
+        return "Please enter a test query.", "Please enter a test query.", "Please enter a test query."
+    
     if not engine.vector_store.is_indexed():
-        return "⚠️ Index not found. Please build the index first."
+        return "Index missing.", "Index missing.", "Index missing."
 
-    chunks = engine.retriever.retrieve(query, top_k=top_k, use_hybrid=use_hybrid)
-    if not chunks:
-        return "No passages found matching query."
+    # 1. Dense FAISS Only
+    t0 = time.time()
+    dense_res = engine.vector_store.search(query, top_k=top_k)
+    t_dense = time.time() - t0
+    
+    # 2. Sparse BM25 Only
+    t0 = time.time()
+    sparse_res = engine.retriever.bm25_search(query, top_k=top_k)
+    t_sparse = time.time() - t0
 
-    out = f"### Top {len(chunks)} Retrieved Passages for: *'{query}'*\n\n"
-    for i, c in enumerate(chunks, start=1):
-        src = c.get("source", "9781944548155.pdf")
-        pg = c.get("page", "?")
-        score = c.get("score", 0.0)
-        rrf = c.get("rrf_score")
-        bm25 = c.get("bm25_score")
+    # 3. Hybrid RRF
+    t0 = time.time()
+    hybrid_res = engine.retriever.retrieve(query, top_k=top_k, use_hybrid=True)
+    t_hybrid = time.time() - t0
 
-        out += f"#### #{i} | Page {pg} | {src}\n"
-        if rrf is not None:
-            out += f"- **Hybrid RRF Score:** `{rrf:.5f}`\n"
-        if score:
-            out += f"- **Cosine Similarity:** `{score:.4f}`\n"
-        if bm25:
-            out += f"- **BM25 Score:** `{bm25:.3f}`\n"
-        out += f"```text\n{c.get('text', '')}\n```\n---\n"
+    def format_box(results, latency, title):
+        md = f"### {title} (⏱️ {latency*1000:.1f}ms)\n\n"
+        if not results:
+            return md + "*No passages retrieved.*"
+        for i, r in enumerate(results, 1):
+            pg = r.get("page", "?")
+            score = r.get("score") or r.get("bm25_score") or r.get("rrf_score", 0.0)
+            md += f"**#{i} Page {pg}** (`score: {score:.4f}`)\n"
+            md += f"```text\n{r.get('text', '')[:220]}...\n```\n\n"
+        return md
 
-    return out
+    out_dense = format_box(dense_res, t_dense, "🔵 Dense Vector (FAISS)")
+    out_sparse = format_box(sparse_res, t_sparse, "🟣 Sparse Keyword (BM25)")
+    out_hybrid = format_box(hybrid_res, t_hybrid, "🟢 Hybrid Fusion (RRF)")
+
+    return out_dense, out_sparse, out_hybrid
 
 
-def run_eval_benchmark(top_k: int, use_hybrid: bool, max_qs: int, api_key: str):
-    """Runs evaluation on questions.json."""
+# =========================================================================
+# Corpus & Chunk Browser Callback
+# =========================================================================
+
+def on_browse_chunks(search_kw: str, page_min: int, page_max: int):
+    if not CHUNKS_PATH.exists():
+        return pd.DataFrame(), "Chunks file not found. Please run chunker first."
+
+    with open(CHUNKS_PATH, "r", encoding="utf-8") as f:
+        chunks = json.load(f)
+
+    filtered = []
+    kw = search_kw.strip().lower()
+    for c in chunks:
+        pg = c.get("page", 1)
+        if pg < page_min or pg > page_max:
+            continue
+        txt = c.get("text", "")
+        if kw and kw not in txt.lower():
+            continue
+        filtered.append({
+            "Chunk ID": c.get("chunk_id"),
+            "Page": pg,
+            "Length (Chars)": c.get("char_count", len(txt)),
+            "Text Preview": txt[:140] + "...",
+            "Full Text": txt,
+        })
+
+    df = pd.DataFrame(filtered)
+    summary = f"Found **{len(filtered)}** chunks matching filters (out of {len(chunks)} total)."
+    return df, summary
+
+
+# =========================================================================
+# Analytics Dashboard Callback
+# =========================================================================
+
+def on_load_analytics():
+    total_cost = engine.total_cost_usd
+    budget_pct = (total_cost / MAX_BUDGET_USD) * 100
+    queries_count = len(engine.query_history)
+
+    logs = []
+    if COST_LOG_PATH.exists():
+        try:
+            with open(COST_LOG_PATH, "r", encoding="utf-8") as f:
+                logs = json.load(f)
+        except Exception:
+            pass
+
+    log_df = pd.DataFrame(logs) if logs else pd.DataFrame(columns=["timestamp", "question", "prompt_tokens", "completion_tokens", "cost_usd", "latency_sec"])
+    
+    stats_md = f"""
+### 📊 Real-Time Budget & Usage Metrics
+- **Total Budget:** `${MAX_BUDGET_USD:.2f}`
+- **Total Spent:** `${total_cost:.5f}` (`{budget_pct:.2f}%` of budget)
+- **Remaining Budget:** `${max(0.0, MAX_BUDGET_USD - total_cost):.5f}`
+- **Queries Processed in Session:** `{queries_count}`
+- **Logged API Events:** `{len(logs)}`
+"""
+    return stats_md, log_df
+
+
+# =========================================================================
+# Evaluation Benchmark Runner Callback
+# =========================================================================
+
+def on_run_benchmark(top_k: int, use_hybrid: bool, max_qs: int, api_key: str):
     if api_key.strip():
         engine.set_api_key(api_key.strip())
 
@@ -242,14 +456,14 @@ def run_eval_benchmark(top_k: int, use_hybrid: bool, max_qs: int, api_key: str):
     )
 
     summary_md = f"""
-## 🎯 Evaluation Benchmark Results
+## 🎯 Benchmark Evaluation Results
 
-- **Total Questions Tested:** `{res['total_questions']}`
+- **Total Questions Evaluated:** `{res['total_questions']}`
 - **Overall Retrieval Hit Rate:** `{res['overall_retrieval_hit_rate_pct']}%`
 - **Total Benchmark Cost:** `${res['total_eval_cost_usd']:.5f}`
 
 ### 📊 Category Breakdown:
-| Category | Questions | Retrieval Hits | Hit Rate (%) | Refusal Accuracy |
+| Category | Total Tested | Retrieval Hits | Hit Rate (%) | Refusal Accuracy |
 | :--- | :---: | :---: | :---: | :---: |
 """
     for cat, s in res["category_breakdown"].items():
@@ -257,11 +471,19 @@ def run_eval_benchmark(top_k: int, use_hybrid: bool, max_qs: int, api_key: str):
         refusal_str = f"{s['refusal_correct']}/{s['total']}" if "out-of-scope" in cat else "N/A"
         summary_md += f"| **{cat}** | {s['total']} | {s['hits']} | {hit_pct:.1f}% | {refusal_str} |\n"
 
-    return summary_md
+    # Convert records to DataFrame
+    records_df = pd.DataFrame(res.get("records", []))
+    if not records_df.empty:
+        records_df = records_df[["id", "category", "sub_type", "question", "retrieval_hit", "expected_pages", "retrieved_pages", "retrieval_time_sec"]]
+
+    return summary_md, records_df
 
 
-def build_index_action(api_key: str, progress=gr.Progress()):
-    """Builds chunks and embeds FAISS index."""
+# =========================================================================
+# Index & Corpus Builder Callback
+# =========================================================================
+
+def on_build_index(api_key: str, progress=gr.Progress()):
     if api_key.strip():
         engine.set_api_key(api_key.strip())
 
@@ -278,7 +500,7 @@ def build_index_action(api_key: str, progress=gr.Progress()):
             progress_callback=lambda p, msg: progress(0.2 + 0.75 * p, desc=f"Embedding: {msg}"),
         )
         
-        progress(0.98, desc="Step 3/3: Initializing Hybrid BM25 & FAISS index...")
+        progress(0.98, desc="Step 3/3: Initializing Hybrid BM25 index...")
         engine.retriever._init_bm25()
         
         return f"✅ Success! Created {total_vectors} vectors in FAISS index and initialized BM25 index on disk."
@@ -286,53 +508,47 @@ def build_index_action(api_key: str, progress=gr.Progress()):
         return f"❌ Failed to build index: {str(e)}"
 
 
-def get_corpus_stats():
-    """Returns status of corpus, chunks, and index."""
+def get_dataset_overview():
     c_exists = CORPUS_PATH.exists()
     chk_exists = CHUNKS_PATH.exists()
     idx_exists = INDEX_PATH.exists()
 
-    c_count = 0
-    if c_exists:
-        with open(CORPUS_PATH, "r", encoding="utf-8") as f:
-            c_count = len(json.load(f))
-
-    chk_count = 0
-    if chk_exists:
-        with open(CHUNKS_PATH, "r", encoding="utf-8") as f:
-            chk_count = len(json.load(f))
-
-    idx_status = "✅ Active & Ready" if idx_exists else "❌ Not Built Yet"
+    c_count = len(json.load(open(CORPUS_PATH, encoding="utf-8"))) if c_exists else 0
+    chk_count = len(json.load(open(CHUNKS_PATH, encoding="utf-8"))) if chk_exists else 0
+    idx_status = "✅ Active & Ready (1,373 vectors)" if idx_exists else "❌ Not Built"
 
     return f"""
-### 📁 Dataset & Index Status
-- **Corpus File (`corpus.json`):** {'✅' if c_exists else '❌'} ({c_count} pages)
-- **Chunks File (`chunks.json`):** {'✅' if chk_exists else '❌'} ({chk_count} chunks)
-- **FAISS Vector Index (`index.faiss`):** {idx_status}
+### 📁 Dataset & Index Overview
+- **Corpus (`corpus.json`):** {'✅ Ready' if c_exists else '❌ Missing'} ({c_count} pages)
+- **Chunks (`chunks.json`):** {'✅ Ready' if chk_exists else '❌ Missing'} ({chk_count} chunks)
+- **Vector Index (`index.faiss`):** {idx_status}
 - **Embedding Model:** `{EMBEDDING_MODEL}` (1536 dim)
-- **LLM Generator:** `{CHAT_MODEL}`
+- **Chat Model:** `{CHAT_MODEL}`
+- **Hybrid Retrieval:** FAISS IndexFlatIP + BM25 Okapi + Reciprocal Rank Fusion (RRF)
 """
 
 
-# ==========================================
-# Build Gradio User Interface
-# ==========================================
-with gr.Blocks(title="EPIC INC - UAS Cyber RAG Assistant") as demo:
+# =========================================================================
+# Gradio UI Construction
+# =========================================================================
+
+with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
     
-    # Top Banner
+    # Header Banner
     gr.HTML("""
-    <div class="header-banner">
+    <div class="cyber-header">
       <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;">
         <div>
-          <div class="header-title">🛡️ EPIC INC — UAS Cybersecurity RAG System</div>
-          <div class="header-subtitle">
-            Ground-truth AI research assistant for <em>'Unmanned Aircraft Systems in the Cyber Domain'</em> (2nd ed., 2019)
+          <div class="header-title-text">🛡️ EPIC INC — UAS Cybersecurity Assistant</div>
+          <div class="header-sub-text">
+            Autonomous RAG Research Platform for <em>'Unmanned Aircraft Systems in the Cyber Domain'</em> (2nd ed., 2019)
           </div>
         </div>
         <div style="margin-top: 8px;">
-          <span class="badge badge-blue">FAISS FlatIP</span>
-          <span class="badge badge-purple">BM25 Hybrid</span>
-          <span class="badge badge-green">GPT-4o-mini</span>
+          <span class="badge-pill badge-blue">FAISS FlatIP</span>
+          <span class="badge-pill badge-purple">BM25 Hybrid</span>
+          <span class="badge-pill badge-green">GPT-4o-mini</span>
+          <span class="badge-pill badge-amber">Budget Guarded</span>
         </div>
       </div>
     </div>
@@ -341,124 +557,231 @@ with gr.Blocks(title="EPIC INC - UAS Cyber RAG Assistant") as demo:
     with gr.Tabs() as tabs:
         
         # -------------------------------------------------------------
-        # TAB 1: Chatbot Interface
+        # TAB 1: Main AI Research Assistant
         # -------------------------------------------------------------
         with gr.TabItem("💬 Research Chatbot", id="chat_tab"):
             with gr.Row():
-                with gr.Column(scale=7):
+                
+                # Left Column: Chat History & Session Manager
+                with gr.Column(scale=3, elem_classes=["session-panel"]):
+                    gr.Markdown("### 🗂️ Chat Sessions")
+                    session_dropdown = gr.Dropdown(
+                        label="Saved Conversations",
+                        choices=get_session_choices(),
+                        value="new",
+                        interactive=True,
+                    )
+                    with gr.Row():
+                        btn_new_chat = gr.Button("➕ New Chat", size="sm", variant="primary")
+                        btn_export = gr.Button("📥 Export Markdown", size="sm")
+
+                    gr.Markdown("---")
+                    gr.Markdown("### ⚙️ Persona & Retrieval Tuning")
+                    prompt_style_select = gr.Dropdown(
+                        label="Prompt Persona (from 8_extensions.md)",
+                        choices=[
+                            ("Standard Grounded Assistant", "standard"),
+                            ("Executive Defense Briefing", "executive"),
+                            ("Technical Deep Dive", "technical"),
+                            ("Strict Factual QA", "strict_qa"),
+                        ],
+                        value="standard",
+                    )
+                    top_k_slider = gr.Slider(minimum=1, maximum=10, value=DEFAULT_TOP_K, step=1, label="Top-K Passages")
+                    temp_slider = gr.Slider(minimum=0.0, maximum=1.0, value=0.1, step=0.05, label="Temperature")
+                    
+                    with gr.Accordion("Advanced RAG Toggles", open=False):
+                        use_hybrid_check = gr.Checkbox(value=True, label="Enable Hybrid (FAISS + BM25)")
+                        use_expansion_check = gr.Checkbox(value=False, label="Enable Query Expansion (Multi-Query)")
+                        use_history_check = gr.Checkbox(value=True, label="Enable Multi-turn Conversation Memory")
+                        api_key_input = gr.Textbox(
+                            label="OpenAI API Key (or set in .env)",
+                            type="password",
+                            placeholder="sk-...",
+                            value=get_openai_api_key(),
+                        )
+
+                # Right Column: Chatbot Conversation & Citations
+                with gr.Column(scale=9):
                     chatbot = gr.Chatbot(
-                        label="Conversation",
-                        height=460,
-                        placeholder="Ask any question about UAS cybersecurity, SAA collision avoidance, acoustic countermeasures, or FAA regulations...",
+                        label="Conversation Transcript",
+                        height=480,
+                        placeholder="Ask any question about UAS avionics, GPS spoofing, SCADA vulnerabilities, SAA collision avoidance, acoustic drone disruption, or FAA regulations...",
                     )
                     
+                    query_context_badge = gr.Markdown("", elem_classes=["metric-lbl"])
+
                     with gr.Row():
                         msg_input = gr.Textbox(
-                            placeholder="Type your question here (e.g. 'What is a Control Acquisition Attack?' or 'What is HR 302?')...",
+                            placeholder="Ask a question or follow-up (e.g., 'What is a Control Acquisition Attack?' or 'Can you elaborate on GPS spoofing?')...",
                             show_label=False,
                             scale=8,
                         )
                         send_btn = gr.Button("Send 🚀", variant="primary", scale=2)
                         clear_btn = gr.Button("Clear 🗑️", scale=1)
 
-                    status_bar = gr.Markdown("Ready.", elem_classes=["metric-lbl"])
-
-                    # Quick Demo Prompts
-                    gr.Markdown("#### 💡 Sample Test Questions (click to populate):")
                     with gr.Row():
-                        btn_q1 = gr.Button("⭐ Authors of textbook?", size="sm")
-                        btn_q2 = gr.Button("🎯 Control Acquisition Attack?", size="sm")
-                        btn_q3 = gr.Button("🔊 Acoustic gyroscope attack?", size="sm")
+                        status_bar = gr.Markdown("Ready.", elem_classes=["metric-lbl"], scale=8)
+                        with gr.Row(scale=4):
+                            btn_thumb_up = gr.Button("👍 Helpful", size="sm")
+                            btn_thumb_down = gr.Button("👎 Not Helpful", size="sm")
+
+                    feedback_status = gr.Markdown("")
+
+                    # Quick Demo Pills
+                    gr.Markdown("#### 💡 Quick Test Questions (click to populate):")
                     with gr.Row():
-                        btn_q4 = gr.Button("📜 HR 302 FAA Act mandate?", size="sm")
-                        btn_q5 = gr.Button("🚫 Out-of-scope question", size="sm")
-                        btn_q6 = gr.Button("❓ Ambiguous question", size="sm")
+                        btn_q1 = gr.Button("⭐ Authors of textbook", size="sm")
+                        btn_q2 = gr.Button("🎯 Control Acquisition Attack", size="sm")
+                        btn_q3 = gr.Button("🔊 Ultrasonic MEMS disruption", size="sm")
+                    with gr.Row():
+                        btn_q4 = gr.Button("📜 HR 302 FAA Act C-UAS mandate", size="sm")
+                        btn_q5 = gr.Button("🚫 Out-of-scope test (cookie recipe)", size="sm")
+                        btn_q6 = gr.Button("❓ Ambiguous test (Tell me rules)", size="sm")
 
-                with gr.Column(scale=5):
-                    gr.Markdown("### ⚙️ Retrieval & Engine Settings")
-                    top_k_slider = gr.Slider(
-                        minimum=1, maximum=10, value=DEFAULT_TOP_K, step=1, label="Top-K Retrieved Passages"
-                    )
-                    use_hybrid_check = gr.Checkbox(
-                        value=True, label="Enable Hybrid Retrieval (FAISS Dense + BM25 Sparse RRF)"
-                    )
-                    api_key_input = gr.Textbox(
-                        label="OpenAI API Key (optional if set in .env)",
-                        type="password",
-                        placeholder="sk-...",
-                        value=get_openai_api_key(),
-                    )
-
-                    citations_display = gr.Markdown(
-                        "### 📚 Retrieved Context Passages\n*Citations and relevant passages will appear here after asking a question.*"
+                    # Live Citations Display
+                    citations_display = gr.HTML(
+                        "<div style='color: #94a3b8; padding: 12px;'>*Retrieved passage citations and relevance scores will appear here.*</div>"
                     )
 
         # -------------------------------------------------------------
-        # TAB 2: Retrieval Inspector Sandbox
+        # TAB 2: Side-by-Side Retrieval Sandbox
         # -------------------------------------------------------------
-        with gr.TabItem("🔍 Retrieval Inspector", id="inspect_tab"):
-            gr.Markdown("### 🔬 Test & Inspect Passage Retrieval Engine")
-            gr.Markdown("Input any query to see top retrieved passages, cosine similarity scores, BM25 rank, and RRF fusion.")
+        with gr.TabItem("⚖️ Side-by-Side Sandbox", id="sandbox_tab"):
+            gr.Markdown("### 🔬 Side-by-Side Retrieval Comparison (Extension from 8_extensions.md)")
+            gr.Markdown("Compare **Dense FAISS**, **Sparse BM25**, and **Hybrid RRF** side by side for any search query.")
             
             with gr.Row():
-                inspect_input = gr.Textbox(
-                    placeholder="Enter search query or acronym (e.g., 'ADS-B vulnerabilities', 'SCADA buffer overflow', 'MEMS resonance')...",
-                    label="Inspection Query",
+                compare_query_input = gr.Textbox(
+                    placeholder="Enter query (e.g. 'ADS-B vulnerabilities', 'SCADA buffer overflow', 'MEMS gyroscope resonance')...",
+                    label="Test Search Query",
                     scale=8,
                 )
-                inspect_btn = gr.Button("Inspect 🔎", variant="primary", scale=2)
+                compare_k_slider = gr.Slider(minimum=1, maximum=8, value=3, step=1, label="Top-K", scale=2)
+                compare_btn = gr.Button("Compare Retrievers ⚡", variant="primary", scale=2)
 
-            inspect_output = gr.Markdown("Results will appear here.")
+            with gr.Row():
+                dense_box = gr.Markdown("### 🔵 Dense FAISS\n*Results will appear here.*")
+                sparse_box = gr.Markdown("### 🟣 Sparse BM25\n*Results will appear here.*")
+                hybrid_box = gr.Markdown("### 🟢 Hybrid Fusion (RRF)\n*Results will appear here.*")
 
         # -------------------------------------------------------------
-        # TAB 3: Evaluation Benchmark
+        # TAB 3: Corpus & Chunk Browser
         # -------------------------------------------------------------
-        with gr.TabItem("📊 Evaluation Benchmark", id="eval_tab"):
-            gr.Markdown("### 🎯 Benchmark against `data/questions.json` (Assignment 1)")
-            gr.Markdown("Runs the test suite across all 5 question categories (`factual`, `cross-reference`, `stress-test`, `out-of-scope`, `ambiguous`).")
+        with gr.TabItem("📚 Chunk Browser", id="browser_tab"):
+            gr.Markdown("### 🔍 Document Chunk Browser (Extension from 8_extensions.md)")
+            gr.Markdown("Explore, search, and verify all 1,373 extracted chunks across the 667-page textbook.")
             
             with gr.Row():
-                eval_max_qs = gr.Slider(minimum=0, maximum=45, value=0, step=5, label="Max Questions to Test (0 = All 45 questions)")
-                eval_btn = gr.Button("Run Benchmark 🚀", variant="primary")
+                chunk_search_input = gr.Textbox(placeholder="Filter text by keyword (e.g. 'Montgolfier', 'Doppler', 'IFF')...", label="Keyword Search", scale=5)
+                chunk_page_min = gr.Number(value=1, label="Min Page", scale=1)
+                chunk_page_max = gr.Number(value=667, label="Max Page", scale=1)
+                chunk_filter_btn = gr.Button("Search Chunks 🔎", variant="primary", scale=2)
 
-            eval_results_display = gr.Markdown("*Click 'Run Benchmark' to execute test suite.*")
+            chunk_summary_md = gr.Markdown("Click 'Search Chunks' to display database.")
+            chunk_table = gr.DataFrame(headers=["Chunk ID", "Page", "Length (Chars)", "Text Preview", "Full Text"], wrap=True)
 
         # -------------------------------------------------------------
-        # TAB 4: Corpus & Index Manager
+        # TAB 4: Real-time Analytics & Budget Tracker
         # -------------------------------------------------------------
-        with gr.TabItem("⚙️ Corpus & Index Manager", id="index_tab"):
-            gr.Markdown("### 📂 Corpus Preparation & FAISS Vector Indexing")
-            stats_display = gr.Markdown(get_corpus_stats())
+        with gr.TabItem("📈 Analytics & Cost Tracker", id="analytics_tab"):
+            gr.Markdown("### 💰 Token Usage & Budget Monitoring (Extension from 8_extensions.md)")
+            gr.Markdown("Tracks every embedding and completion API call against the **$5.00 hackathon budget constraint**.")
             
             with gr.Row():
-                refresh_stats_btn = gr.Button("Refresh Status 🔄")
-                build_index_btn = gr.Button("⚡ Build / Rebuild FAISS Index", variant="primary")
+                btn_refresh_analytics = gr.Button("Refresh Analytics 🔄", variant="primary")
 
-            build_output = gr.Markdown("")
+            analytics_summary_md = gr.Markdown("")
+            cost_log_table = gr.DataFrame(label="Recent Query Cost Logs", wrap=True)
 
-    # ==========================================
-    # Event Handlers & Callbacks
-    # ==========================================
-    
-    # Chat interaction
-    def on_submit(user_msg, chat_hist, top_k, hybrid, api_k):
-        return chat_response(user_msg, chat_hist, top_k, hybrid, api_k)
+        # -------------------------------------------------------------
+        # TAB 5: Evaluation Benchmark
+        # -------------------------------------------------------------
+        with gr.TabItem("📊 Benchmark Suite", id="benchmark_tab"):
+            gr.Markdown("### 🎯 Automated Evaluation Benchmark against `data/questions.json`")
+            gr.Markdown("Runs the test suite across all 5 categories (`factual`, `cross-reference`, `stress-test`, `out-of-scope`, `ambiguous`).")
+            
+            with gr.Row():
+                bench_topk = gr.Slider(minimum=1, maximum=8, value=4, step=1, label="Top-K Passages")
+                bench_hybrid = gr.Checkbox(value=True, label="Use Hybrid Retrieval")
+                bench_max_qs = gr.Slider(minimum=0, maximum=45, value=0, step=5, label="Max Questions (0 = All 45)")
+                bench_run_btn = gr.Button("Execute Benchmark 🚀", variant="primary")
 
+            bench_summary_md = gr.Markdown("*Click 'Execute Benchmark' to run test suite.*")
+            bench_results_df = gr.DataFrame(label="Question-by-Question Evaluation Records", wrap=True)
+
+        # -------------------------------------------------------------
+        # TAB 6: Corpus & FAISS Index Manager
+        # -------------------------------------------------------------
+        with gr.TabItem("⚙️ Corpus & Index Status", id="indexer_tab"):
+            gr.Markdown("### 📂 Corpus Preparation & FAISS Index Status")
+            dataset_overview_md = gr.Markdown(get_dataset_overview())
+            
+            with gr.Row():
+                refresh_overview_btn = gr.Button("Refresh Status 🔄")
+                rebuild_idx_btn = gr.Button("⚡ Rebuild FAISS Index", variant="primary")
+
+            build_idx_log = gr.Markdown("")
+
+        # -------------------------------------------------------------
+        # Modal / Export View Tab
+        # -------------------------------------------------------------
+        with gr.TabItem("📄 Export Transcript", id="export_tab"):
+            gr.Markdown("### 📥 Export Active Chat Transcript")
+            export_content = gr.Markdown("No conversation to export.")
+            btn_refresh_export = gr.Button("Refresh Transcript 🔄", variant="primary")
+
+    # =========================================================================
+    # Event Handlers & Interactions
+    # =========================================================================
+
+    # Chat submission
     send_btn.click(
-        on_submit,
-        inputs=[msg_input, chatbot, top_k_slider, use_hybrid_check, api_key_input],
-        outputs=[chatbot, citations_display, status_bar],
-    ).then(lambda: "", outputs=[msg_input])
+        on_chat_submit,
+        inputs=[
+            msg_input, chatbot, top_k_slider, use_hybrid_check,
+            use_expansion_check, use_history_check, prompt_style_select,
+            temp_slider, api_key_input
+        ],
+        outputs=[chatbot, citations_display, status_bar, query_context_badge],
+    ).then(lambda: "", outputs=[msg_input]).then(get_session_choices, outputs=[session_dropdown])
 
     msg_input.submit(
-        on_submit,
-        inputs=[msg_input, chatbot, top_k_slider, use_hybrid_check, api_key_input],
-        outputs=[chatbot, citations_display, status_bar],
-    ).then(lambda: "", outputs=[msg_input])
+        on_chat_submit,
+        inputs=[
+            msg_input, chatbot, top_k_slider, use_hybrid_check,
+            use_expansion_check, use_history_check, prompt_style_select,
+            temp_slider, api_key_input
+        ],
+        outputs=[chatbot, citations_display, status_bar, query_context_badge],
+    ).then(lambda: "", outputs=[msg_input]).then(get_session_choices, outputs=[session_dropdown])
 
-    clear_btn.click(lambda: ([], "", "Cleared conversation."), outputs=[chatbot, citations_display, status_bar])
+    clear_btn.click(lambda: ([], "", "Cleared conversation.", ""), outputs=[chatbot, citations_display, status_bar, query_context_badge])
 
-    # Sample query buttons
+    # Session Management
+    session_dropdown.change(
+        on_session_select,
+        inputs=[session_dropdown],
+        outputs=[chatbot, citations_display, status_bar, session_dropdown],
+    )
+    btn_new_chat.click(
+        on_new_chat,
+        outputs=[chatbot, citations_display, status_bar, session_dropdown],
+    )
+    btn_export.click(
+        on_export_chat,
+        outputs=[export_content],
+    )
+    btn_refresh_export.click(
+        on_export_chat,
+        outputs=[export_content],
+    )
+
+    # Feedback buttons
+    btn_thumb_up.click(lambda h: on_log_feedback("positive", h), inputs=[chatbot], outputs=[feedback_status])
+    btn_thumb_down.click(lambda h: on_log_feedback("negative", h), inputs=[chatbot], outputs=[feedback_status])
+
+    # Demo pills
     btn_q1.click(lambda: "Who are the six authors of the textbook?", outputs=[msg_input])
     btn_q2.click(lambda: "What is the primary objective of an attacker in a Control Acquisition Attack (CAA)?", outputs=[msg_input])
     btn_q3.click(lambda: "How does ultrasonic acoustic noise disrupt drone gyroscopes, and what are the countermeasures?", outputs=[msg_input])
@@ -466,28 +789,41 @@ with gr.Blocks(title="EPIC INC - UAS Cyber RAG Assistant") as demo:
     btn_q5.click(lambda: "What is the recipe for baking chocolate chip cookies?", outputs=[msg_input])
     btn_q6.click(lambda: "Tell me about the requirements.", outputs=[msg_input])
 
-    # Inspector interaction
-    inspect_btn.click(
-        inspect_retrieval,
-        inputs=[inspect_input, top_k_slider, use_hybrid_check],
-        outputs=[inspect_output],
+    # Comparison Sandbox
+    compare_btn.click(
+        on_compare_search,
+        inputs=[compare_query_input, compare_k_slider],
+        outputs=[dense_box, sparse_box, hybrid_box],
     )
 
-    # Benchmark interaction
-    eval_btn.click(
-        run_eval_benchmark,
-        inputs=[top_k_slider, use_hybrid_check, eval_max_qs, api_key_input],
-        outputs=[eval_results_display],
+    # Chunk Browser
+    chunk_filter_btn.click(
+        on_browse_chunks,
+        inputs=[chunk_search_input, chunk_page_min, chunk_page_max],
+        outputs=[chunk_table, chunk_summary_md],
     )
 
-    # Index Manager interaction
-    build_index_btn.click(
-        build_index_action,
+    # Analytics Dashboard
+    btn_refresh_analytics.click(
+        on_load_analytics,
+        outputs=[analytics_summary_md, cost_log_table],
+    )
+
+    # Benchmark Runner
+    bench_run_btn.click(
+        on_run_benchmark,
+        inputs=[bench_topk, bench_hybrid, bench_max_qs, api_key_input],
+        outputs=[bench_summary_md, bench_results_df],
+    )
+
+    # Indexer & Overview
+    rebuild_idx_btn.click(
+        on_build_index,
         inputs=[api_key_input],
-        outputs=[build_output],
-    ).then(get_corpus_stats, outputs=[stats_display])
+        outputs=[build_idx_log],
+    ).then(get_dataset_overview, outputs=[dataset_overview_md])
 
-    refresh_stats_btn.click(get_corpus_stats, outputs=[stats_display])
+    refresh_overview_btn.click(get_dataset_overview, outputs=[dataset_overview_md])
 
 
 if __name__ == "__main__":

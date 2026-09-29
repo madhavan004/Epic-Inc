@@ -1,3 +1,6 @@
+"""
+Application configuration and constants.
+"""
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -14,6 +17,14 @@ SAMPLE_PATH = DATA_DIR / "sample.json"
 CHUNKS_PATH = DATA_DIR / "chunks.json"
 INDEX_PATH = DATA_DIR / "index.faiss"
 QUESTIONS_PATH = DATA_DIR / "questions.json"
+SESSIONS_DIR = DATA_DIR / "sessions"
+COST_LOG_PATH = DATA_DIR / "cost_log.json"
+FEEDBACK_LOG_PATH = DATA_DIR / "feedback_log.json"
+EVAL_RESULTS_PATH = DATA_DIR / "eval_results.json"
+
+# Create required directories
+SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 # Models required by the assignment rules
 EMBEDDING_MODEL = "text-embedding-3-small"
@@ -21,19 +32,19 @@ CHAT_MODEL = "gpt-4o-mini"
 EMBEDDING_DIM = 1536
 
 # Chunking configuration
-# Target ~400-500 words / ~600 tokens per chunk with ~100 token overlap
 CHUNK_SIZE_CHARS = 1200
 CHUNK_OVERLAP_CHARS = 200
 MIN_CHUNK_CHARS = 50
 
-# Retrieval settings
+# Retrieval & Threshold settings
 DEFAULT_TOP_K = 4
-SIMILARITY_THRESHOLD = 0.25  # Lower bound for relevance detection
+DEFAULT_CONFIDENCE_THRESHOLD = 0.35  # Confidence score threshold for out-of-domain detection
 
 # Pricing per 1,000 tokens (for budget tracking)
-COST_EMBEDDING_PER_1K = 0.00002   # $0.02 / 1M tokens
-COST_GPT4O_MINI_INPUT_1K = 0.00015 # $0.15 / 1M tokens
+COST_EMBEDDING_PER_1K = 0.00002    # $0.02 / 1M tokens
+COST_GPT4O_MINI_INPUT_1K = 0.00015  # $0.15 / 1M tokens
 COST_GPT4O_MINI_OUTPUT_1K = 0.00060 # $0.60 / 1M tokens
+MAX_BUDGET_USD = 5.00               # $5 budget constraint
 
 def get_openai_api_key() -> str:
     """Retrieve the OpenAI API key from environment variable."""
