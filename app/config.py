@@ -48,4 +48,16 @@ MAX_BUDGET_USD = 5.00               # $5 budget constraint
 
 def get_openai_api_key() -> str:
     """Retrieve the OpenAI API key from environment variable."""
-    return os.getenv("OPENAI_API_KEY", "").strip()
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    if key in {"your_actual_openai_api_key", "sk-your-openai-api-key-here", "sk-..."}:
+        return ""
+    return key
+
+
+# Agentic AI Configuration (Assignment 7)
+AGENT_TRAJECTORIES_PATH = DATA_DIR / "agent_trajectories.json"
+AGENT_MAX_STEPS = 5
+AGENT_TEMPERATURE = 0.0
+SLACK_WEBHOOK_URL = os.getenv("SLACK_WEBHOOK_URL", "").strip()
+TEAMS_WEBHOOK_URL = os.getenv("TEAMS_WEBHOOK_URL", "").strip()
+MCP_SERVER_COMMAND = os.getenv("MCP_SERVER_COMMAND", "").strip()

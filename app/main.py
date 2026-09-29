@@ -34,6 +34,9 @@ from app.config import (
     QUESTIONS_PATH,
     COST_LOG_PATH,
     FEEDBACK_LOG_PATH,
+    AGENT_TRAJECTORIES_PATH,
+    AGENT_MAX_STEPS,
+    AGENT_TEMPERATURE,
     EMBEDDING_MODEL,
     CHAT_MODEL,
     DEFAULT_TOP_K,
@@ -45,9 +48,11 @@ from app.chunker import build_chunks
 from app.vector_store import VectorStore
 from app.rag_engine import RAGEngine, PROMPT_TEMPLATES
 from app.evaluate import evaluate_retrieval_and_generation
+from app.agent import AgenticAssistant, AGENT_TOOLS
 
-# Initialize core RAG engine
+# Initialize core RAG engine and Agentic Assistant
 engine = RAGEngine()
+agent = AgenticAssistant()
 
 # =========================================================================
 # Premium CSS Styling (Aesthetics & Design System)
@@ -171,6 +176,52 @@ CUSTOM_CSS = """
     letter-spacing: 0.5px;
     margin-top: 4px;
 }
+
+/* Agent Trajectory Cards (Assignment 7) */
+.agent-step-container {
+    background: #0b1120;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 12px;
+}
+.agent-thought-box {
+    background: rgba(99, 102, 241, 0.12);
+    border-left: 3px solid #818cf8;
+    padding: 8px 12px;
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 8px;
+    font-size: 13px;
+    color: #e0e7ff;
+}
+.agent-tool-call {
+    background: rgba(56, 189, 248, 0.12);
+    border-left: 3px solid #38bdf8;
+    padding: 8px 12px;
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-family: monospace;
+    color: #bae6fd;
+}
+.agent-observation-box {
+    background: rgba(34, 197, 94, 0.09);
+    border-left: 3px solid #4ade80;
+    padding: 8px 12px;
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 8px;
+    font-size: 12px;
+    color: #dcfce7;
+    max-height: 200px;
+    overflow-y: auto;
+}
+.approval-banner {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.18) 0%, rgba(245, 158, 11, 0.18) 100%);
+    border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 15px;
+}
 """
 
 
@@ -230,6 +281,191 @@ def format_citations_html(chunks: List[Dict[str, Any]], confidence_band: str) ->
 </div>
 """
     return html
+
+
+# =========================================================================
+# Agentic Assistant Callbacks (Assignment 7)
+# =========================================================================
+
+def format_trajectory_html(trajectory: Dict[str, Any]) -> str:
+    """Renders formatted ReAct trajectory trace with steps, tool calls, and observations."""
+    if not trajectory or not trajectory.get("steps"):
+        return "<div style='color: #94a3b8; padding: 12px;'>*Autonomous agent reasoning trace will appear here after execution.*</div>"
+
+    steps = trajectory.get("steps", [])
+    total_steps = len(steps)
+    latency = trajectory.get("latency_sec", 0.0)
+    cost = trajectory.get("cost_usd", 0.0)
+    status = trajectory.get("status", "completed")
+
+    status_badge = (
+        "<span style='color: #4ade80; font-weight: 700;'>✅ Completed</span>"
+        if "completed" in status
+        else f"<span style='color: #fbbf24; font-weight: 700;'>⚠️ {status}</span>"
+    )
+
+    html = f"""
+<div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
+  <div>
+    <span style="font-weight: 700; color: #38bdf8; font-size: 14px;">🤖 ReAct Trajectory Trace</span>
+    <span style="margin-left: 8px; font-size: 12px; color: #94a3b8;">({total_steps} step{'s' if total_steps != 1 else ''})</span>
+    <span style="margin-left: 8px;">{status_badge}</span>
+  </div>
+  <div style="font-size: 12px; color: #94a3b8;">
+    ⏱️ {latency}s | 🪙 ${cost:.5f}
+  </div>
+</div>
+"""
+    for s in steps:
+        step_num = s.get("step", 1)
+        thought = s.get("thought", "")
+        tool_calls = s.get("tool_calls", [])
+        observations = s.get("observations", [])
+
+        html += f"""
+<div class="agent-step-container">
+  <div style="font-weight: 700; font-size: 12px; color: #a5b4fc; margin-bottom: 6px;">
+    📍 STEP {step_num}
+  </div>
+"""
+        if thought:
+            html += f"""
+  <div class="agent-thought-box">
+    <strong>💭 Reasoning:</strong> {thought}
+  </div>
+"""
+        for tc in tool_calls:
+            tname = tc.get("name", "unknown")
+            targs = json.dumps(tc.get("arguments", {}), indent=2)
+            html += f"""
+  <div class="agent-tool-call">
+    <div style="display: flex; justify-content: space-between;">
+      <span>🛠️ <strong>Tool Action:</strong> <code>{tname}</code></span>
+    </div>
+    <pre style="margin: 4px 0 0 0; color: #7dd3fc; font-size: 11px; overflow-x: auto;">{targs}</pre>
+  </div>
+"""
+        for obs in observations:
+            tname = obs.get("name", "tool")
+            out_str = str(obs.get("output", ""))
+            # Truncate preview if very long
+            out_display = out_str[:500] + ("..." if len(out_str) > 500 else "")
+            html += f"""
+  <div class="agent-observation-box">
+    <strong>👁️ Observation ({tname}):</strong>
+    <pre style="margin: 4px 0 0 0; font-family: monospace; white-space: pre-wrap; font-size: 11px;">{out_display}</pre>
+  </div>
+"""
+        html += "</div>"
+
+    return html
+
+
+def on_agent_submit(
+    message: str,
+    chat_history: List[Dict[str, str]],
+    max_steps: int,
+    temp: float,
+    api_key: str,
+    progress=gr.Progress(),
+):
+    if not message.strip():
+        return chat_history, "", "Ready.", gr.update(visible=False), "", ""
+
+    if api_key.strip():
+        agent.set_api_key(api_key.strip())
+
+    if not agent.api_key:
+        err_msg = "⚠️ **OpenAI API Key Required**: Please enter your OpenAI API key (`sk-...`) in the sidebar or add `OPENAI_API_KEY=...` to your `.env` file."
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": err_msg})
+        return chat_history, "", "Error: Missing OpenAI API Key.", gr.update(visible=False), "", ""
+
+    try:
+        progress(0.05, desc="Initializing Agentic Assistant...")
+        res = agent.run(
+            question=message,
+            max_steps=int(max_steps),
+            temperature=float(temp),
+            progress_callback=lambda p, msg: progress(p, desc=msg),
+        )
+
+        answer = res.get("final_answer", "")
+        steps_count = len(res.get("steps", []))
+        latency = res.get("latency_sec", 0.0)
+        cost = res.get("cost_usd", 0.0)
+        pending = res.get("pending_approval")
+
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": answer})
+
+        traj_html = format_trajectory_html(res)
+        stats_msg = f"⚡ Latency: {latency}s | 🪙 Run Cost: ${cost:.5f} | 📊 Steps Taken: {steps_count}/{max_steps}"
+
+        # Human-in-the-loop approval banner check
+        if pending:
+            prop_id = pending.get("proposal_id", "")
+            channel = pending.get("channel", "")
+            msg_preview = pending.get("message", "")
+            approval_md = f"""
+### ⚠️ Human Operator Approval Required
+The agent has staged an external message to post to **`{channel}`**:
+> {msg_preview}
+
+*Click **Approve & Send** to dispatch via MCP client / webhook, or **Reject** to cancel.*
+"""
+            return chat_history, traj_html, stats_msg, gr.update(visible=True), approval_md, prop_id
+        else:
+            return chat_history, traj_html, stats_msg, gr.update(visible=False), "", ""
+
+    except Exception as e:
+        err_str = f"❌ **Agent Error**: {str(e)}"
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": err_str})
+        return chat_history, "", f"Error: {str(e)}", gr.update(visible=False), "", ""
+
+
+def on_approve_agent_message(prop_id: str):
+    if not prop_id:
+        return "No pending proposal to approve.", gr.update(visible=False)
+    res = agent.confirm_send_message(prop_id, approved=True)
+    status_str = f"✅ Message dispatched! Status: `{res.get('status')}` ({res.get('detail')})"
+    return status_str, gr.update(visible=False)
+
+
+def on_reject_agent_message(prop_id: str):
+    if not prop_id:
+        return "No pending proposal to reject.", gr.update(visible=False)
+    res = agent.confirm_send_message(prop_id, approved=False)
+    status_str = f"❌ Dispatch cancelled by operator: {res.get('message')}"
+    return status_str, gr.update(visible=False)
+
+
+def on_load_agent_trajectories():
+    trajs = AgenticAssistant.load_recent_trajectories(limit=25)
+    rows = []
+    for t in trajs:
+        tools_called = []
+        for s in t.get("steps", []):
+            for tc in s.get("tool_calls", []):
+                tools_called.append(tc.get("name", ""))
+        tools_str = ", ".join(tools_called) if tools_called else "Direct Answer"
+        q_preview = t.get("question", "")
+        if len(q_preview) > 55:
+            q_preview = q_preview[:55] + "..."
+
+        rows.append({
+            "Run ID": t.get("run_id"),
+            "Timestamp": t.get("timestamp", "")[:19].replace("T", " "),
+            "Question": q_preview,
+            "Steps": len(t.get("steps", [])),
+            "Tools Called": tools_str,
+            "Latency (s)": t.get("latency_sec"),
+            "Cost ($)": f"${t.get('cost_usd', 0):.5f}",
+            "Status": t.get("status"),
+        })
+
+    return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["Run ID", "Timestamp", "Question", "Steps", "Tools Called", "Latency (s)", "Cost ($)", "Status"])
 
 
 # =========================================================================
@@ -547,6 +783,7 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
         <div style="margin-top: 8px;">
           <span class="badge-pill badge-blue">FAISS FlatIP</span>
           <span class="badge-pill badge-purple">BM25 Hybrid</span>
+          <span class="badge-pill badge-purple">🤖 ReAct Agent</span>
           <span class="badge-pill badge-green">GPT-4o-mini</span>
           <span class="badge-pill badge-amber">Budget Guarded</span>
         </div>
@@ -555,11 +792,95 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
     """)
 
     with gr.Tabs() as tabs:
-        
+
+        # -------------------------------------------------------------
+        # TAB 0: Autonomous Agentic AI Assistant (Assignment 7)
+        # -------------------------------------------------------------
+        with gr.TabItem("🤖 Agentic Assistant (Assignment 7)", id="agent_tab"):
+            gr.Markdown("### 🤖 Autonomous Agentic Assistant (Think → Act → Observe → Repeat)")
+            gr.Markdown(
+                "An autonomous agent built from scratch in Python (no LangChain/LlamaIndex) that dynamically selects tools, "
+                "executes multi-step reasoning, performs calculations via `simpleeval`, inspects exact pages, "
+                "and stages external communications with **Human-in-the-Loop approval**."
+            )
+
+            with gr.Row():
+                # Left Column: Agent Controls & Presets
+                with gr.Column(scale=4, elem_classes=["session-panel"]):
+                    gr.Markdown("#### 💡 Multi-Step Benchmark Scenarios:")
+                    btn_agent_q1 = gr.Button("🔢 Acoustic Range + Diff (Calc)", size="sm", variant="secondary")
+                    btn_agent_q2 = gr.Button("📖 Author List + Exact Page 3", size="sm", variant="secondary")
+                    btn_agent_q3 = gr.Button("📢 C-UAS Brief + Stage to #defense-briefs", size="sm", variant="secondary")
+                    btn_agent_q4 = gr.Button("🎯 Control Acquisition Attack (CAA)", size="sm", variant="secondary")
+                    btn_agent_q5 = gr.Button("🚫 Out-of-Scope (Cookie Recipe)", size="sm", variant="secondary")
+
+                    gr.Markdown("---")
+                    gr.Markdown("#### ⚙️ Agent Loop Parameters:")
+                    agent_max_steps = gr.Slider(minimum=2, maximum=8, value=AGENT_MAX_STEPS, step=1, label="Max Reasoning Steps")
+                    agent_temp = gr.Slider(minimum=0.0, maximum=0.5, value=AGENT_TEMPERATURE, step=0.05, label="Temperature (0 = Deterministic)")
+                    agent_api_key = gr.Textbox(
+                        label="OpenAI API Key (or set in .env)",
+                        type="password",
+                        placeholder="sk-...",
+                        value=get_openai_api_key(),
+                    )
+
+                    gr.Markdown("---")
+                    gr.Markdown("""
+#### 🛠️ Available Agent Tools:
+1. `search_corpus`: Hybrid FAISS + BM25 search
+2. `calculator`: Arithmetic & stats (`simpleeval`)
+3. `quote_exact`: Full page reader (pages 1-667)
+4. `send_message`: Gated Slack/Teams dispatch
+""")
+
+                # Right Column: Chatbot, Approval Banner, & Trajectory Visualizer
+                with gr.Column(scale=8):
+                    agent_chatbot = gr.Chatbot(
+                        label="Agentic Conversation Transcript",
+                        height=420,
+                        placeholder="Ask complex or multi-step questions requiring searches, calculations, page verification, or team alerts...",
+                    )
+
+                    # Human-in-the-Loop Confirmation Banner (conditionally displayed)
+                    with gr.Group(visible=False, elem_classes=["approval-banner"]) as agent_approval_group:
+                        agent_approval_md = gr.Markdown("")
+                        agent_pending_prop_id = gr.State("")
+                        with gr.Row():
+                            btn_approve_send = gr.Button("✅ Confirm & Send to Channel", variant="primary", scale=2)
+                            btn_reject_send = gr.Button("❌ Reject / Cancel", variant="stop", scale=1)
+                        agent_approval_status = gr.Markdown("")
+
+                    with gr.Row():
+                        agent_msg_input = gr.Textbox(
+                            placeholder="Ask a multi-step question (e.g. 'Find the MEMS resonance frequency and compute the bandwidth difference')...",
+                            show_label=False,
+                            scale=8,
+                        )
+                        agent_send_btn = gr.Button("Run Agent 🤖", variant="primary", scale=2)
+                        agent_clear_btn = gr.Button("Clear 🗑️", scale=1)
+
+                    agent_status_bar = gr.Markdown("Ready.", elem_classes=["metric-lbl"])
+
+                    # Trajectory Trace Display
+                    agent_trajectory_display = gr.HTML(
+                        "<div style='color: #94a3b8; padding: 12px;'>*Autonomous agent reasoning trace will appear here after execution.*</div>"
+                    )
+
+                    # Recent Agent Runs Inspector
+                    with gr.Accordion("📜 Recent Agent Execution Trajectories (from data/agent_trajectories.json)", open=False):
+                        btn_refresh_trajectories = gr.Button("Refresh Trajectory Logs 🔄", size="sm")
+                        agent_trajectories_table = gr.DataFrame(
+                            value=on_load_agent_trajectories,
+                            label="Saved ReAct Trajectories",
+                            wrap=True,
+                        )
+
         # -------------------------------------------------------------
         # TAB 1: Main AI Research Assistant
         # -------------------------------------------------------------
         with gr.TabItem("💬 Research Chatbot", id="chat_tab"):
+
             with gr.Row():
                 
                 # Left Column: Chat History & Session Manager
@@ -735,7 +1056,69 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
     # Event Handlers & Interactions
     # =========================================================================
 
-    # Chat submission
+    # -------------------------------------------------------------
+    # Agentic Assistant Event Handlers (Assignment 7)
+    # -------------------------------------------------------------
+    agent_send_btn.click(
+        on_agent_submit,
+        inputs=[agent_msg_input, agent_chatbot, agent_max_steps, agent_temp, agent_api_key],
+        outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
+    ).then(lambda: "", outputs=[agent_msg_input])
+
+    agent_msg_input.submit(
+        on_agent_submit,
+        inputs=[agent_msg_input, agent_chatbot, agent_max_steps, agent_temp, agent_api_key],
+        outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
+    ).then(lambda: "", outputs=[agent_msg_input])
+
+    agent_clear_btn.click(
+        lambda: ([], "", "Cleared conversation.", gr.update(visible=False), "", ""),
+        outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
+    )
+
+    # Human-in-the-Loop buttons
+    btn_approve_send.click(
+        on_approve_agent_message,
+        inputs=[agent_pending_prop_id],
+        outputs=[agent_approval_status, agent_approval_group],
+    )
+    btn_reject_send.click(
+        on_reject_agent_message,
+        inputs=[agent_pending_prop_id],
+        outputs=[agent_approval_status, agent_approval_group],
+    )
+
+    # Refresh trajectory logs
+    btn_refresh_trajectories.click(
+        on_load_agent_trajectories,
+        outputs=[agent_trajectories_table],
+    )
+
+    # Agent quick test pills
+    btn_agent_q1.click(
+        lambda: "What is the acoustic resonance frequency range for drone MEMS gyroscopes, and what is the difference between the maximum and minimum frequencies in kHz?",
+        outputs=[agent_msg_input],
+    )
+    btn_agent_q2.click(
+        lambda: "Who are the six authors of the textbook, and what is the exact licensing statement on page 3?",
+        outputs=[agent_msg_input],
+    )
+    btn_agent_q3.click(
+        lambda: "Search for the FAA Reauthorization Act of 2018 Counter-UAS Subtitle B mandate, summarize its key finding, and propose posting an executive brief to #defense-briefs.",
+        outputs=[agent_msg_input],
+    )
+    btn_agent_q4.click(
+        lambda: "What is the primary objective of an attacker in a Control Acquisition Attack (CAA)?",
+        outputs=[agent_msg_input],
+    )
+    btn_agent_q5.click(
+        lambda: "What is the recipe for baking chocolate chip cookies?",
+        outputs=[agent_msg_input],
+    )
+
+    # -------------------------------------------------------------
+    # Research Chatbot Event Handlers
+    # -------------------------------------------------------------
     send_btn.click(
         on_chat_submit,
         inputs=[
