@@ -71,9 +71,7 @@ During the build phase, our team adopted a rigorous, test-driven debugging loop 
 After applying all fixes, we re-ran the full automated evaluation suite across all 45 benchmark questions using `scripts/eval_runner.py`:
 
 ```
-================================================================================
 📊 FINAL BENCHMARK SCORECARD SUMMARY (data/eval_results.json)
-================================================================================
 🎯 Total Questions Evaluated:    45 / 45
 📈 Overall Retrieval Hit Rate:  100.0% (45 / 45)
 ⭐ Priority Questions Hit Rate: 100.0% (5 / 5)
@@ -92,5 +90,4 @@ After applying all fixes, we re-ran the full automated evaluation suite across a
   - Hard:   14 / 14 (100.0%)
 
 🎉 ALL QUESTIONS PASSED RETRIEVAL & GROUNDING CHECKS!
-================================================================================
 ```
