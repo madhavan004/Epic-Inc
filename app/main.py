@@ -379,41 +379,54 @@ def on_agent_submit(
     if api_key.strip():
         agent.set_api_key(api_key.strip())
 
-    progress(0.05, desc="Initializing Agentic Assistant...")
-    res = agent.run(
-        question=message,
-        max_steps=int(max_steps),
-        temperature=float(temp),
-        progress_callback=lambda p, msg: progress(p, desc=msg),
-    )
+    if not agent.api_key:
+        err_msg = "⚠️ **OpenAI API Key Required**: Please enter your OpenAI API key (`sk-...`) in the sidebar or add `OPENAI_API_KEY=...` to your `.env` file."
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": err_msg})
+        return chat_history, "", "Error: Missing OpenAI API Key.", gr.update(visible=False), "", ""
 
-    answer = res.get("final_answer", "")
-    steps_count = len(res.get("steps", []))
-    latency = res.get("latency_sec", 0.0)
-    cost = res.get("cost_usd", 0.0)
-    pending = res.get("pending_approval")
+    try:
+        progress(0.05, desc="Initializing Agentic Assistant...")
+        res = agent.run(
+            question=message,
+            max_steps=int(max_steps),
+            temperature=float(temp),
+            progress_callback=lambda p, msg: progress(p, desc=msg),
+        )
 
-    chat_history.append({"role": "user", "content": message})
-    chat_history.append({"role": "assistant", "content": answer})
+        answer = res.get("final_answer", "")
+        steps_count = len(res.get("steps", []))
+        latency = res.get("latency_sec", 0.0)
+        cost = res.get("cost_usd", 0.0)
+        pending = res.get("pending_approval")
 
-    traj_html = format_trajectory_html(res)
-    stats_msg = f"⚡ Latency: {latency}s | 🪙 Run Cost: ${cost:.5f} | 📊 Steps Taken: {steps_count}/{max_steps}"
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": answer})
 
-    # Human-in-the-loop approval banner check
-    if pending:
-        prop_id = pending.get("proposal_id", "")
-        channel = pending.get("channel", "")
-        msg_preview = pending.get("message", "")
-        approval_md = f"""
+        traj_html = format_trajectory_html(res)
+        stats_msg = f"⚡ Latency: {latency}s | 🪙 Run Cost: ${cost:.5f} | 📊 Steps Taken: {steps_count}/{max_steps}"
+
+        # Human-in-the-loop approval banner check
+        if pending:
+            prop_id = pending.get("proposal_id", "")
+            channel = pending.get("channel", "")
+            msg_preview = pending.get("message", "")
+            approval_md = f"""
 ### ⚠️ Human Operator Approval Required
 The agent has staged an external message to post to **`{channel}`**:
 > {msg_preview}
 
 *Click **Approve & Send** to dispatch via MCP client / webhook, or **Reject** to cancel.*
 """
-        return chat_history, traj_html, stats_msg, gr.update(visible=True), approval_md, prop_id
-    else:
-        return chat_history, traj_html, stats_msg, gr.update(visible=False), "", ""
+            return chat_history, traj_html, stats_msg, gr.update(visible=True), approval_md, prop_id
+        else:
+            return chat_history, traj_html, stats_msg, gr.update(visible=False), "", ""
+
+    except Exception as e:
+        err_str = f"❌ **Agent Error**: {str(e)}"
+        chat_history.append({"role": "user", "content": message})
+        chat_history.append({"role": "assistant", "content": err_str})
+        return chat_history, "", f"Error: {str(e)}", gr.update(visible=False), "", ""
 
 
 def on_approve_agent_message(prop_id: str):
@@ -564,24 +577,6 @@ def on_log_feedback(rating: str, history: List[Dict[str, str]]):
 def on_compare_search(query: str, top_k: int):
     if not query.strip():
         return "Please enter a test query.", "Please enter a test query.", "Please enter a test query."
-    
-    if not engine.vector_store.is_indexed():
-        return "Index missing.", "Index missing.", "Index missing."
-
-    # 1. Dense FAISS Only
-    t0 = time.time()
-    dense_res = engine.vector_store.search(query, top_k=top_k)
-    t_dense = time.time() - t0
-    
-    # 2. Sparse BM25 Only
-    t0 = time.time()
-    sparse_res = engine.retriever.bm25_search(query, top_k=top_k)
-    t_sparse = time.time() - t0
-
-    # 3. Hybrid RRF
-    t0 = time.time()
-    hybrid_res = engine.retriever.retrieve(query, top_k=top_k, use_hybrid=True)
-    t_hybrid = time.time() - t0
 
     def format_box(results, latency, title):
         md = f"### {title} (⏱️ {latency*1000:.1f}ms)\n\n"
@@ -594,9 +589,35 @@ def on_compare_search(query: str, top_k: int):
             md += f"```text\n{r.get('text', '')[:220]}...\n```\n\n"
         return md
 
-    out_dense = format_box(dense_res, t_dense, "🔵 Dense Vector (FAISS)")
+    # 1. Dense FAISS Only
+    if engine.vector_store.is_indexed():
+        try:
+            t0 = time.time()
+            dense_res = engine.vector_store.search(query, top_k=top_k)
+            t_dense = time.time() - t0
+            out_dense = format_box(dense_res, t_dense, "🔵 Dense Vector (FAISS)")
+        except Exception as e:
+            out_dense = f"### 🔵 Dense Vector (FAISS)\n*Error: {e}*"
+    else:
+        out_dense = "### 🔵 Dense Vector (FAISS)\n*FAISS vector index not yet generated. Go to '⚙️ Corpus & Index Status' tab to build the index.*"
+
+    # 2. Sparse BM25 Only
+    t0 = time.time()
+    sparse_res = engine.retriever.bm25_search(query, top_k=top_k)
+    t_sparse = time.time() - t0
     out_sparse = format_box(sparse_res, t_sparse, "🟣 Sparse Keyword (BM25)")
-    out_hybrid = format_box(hybrid_res, t_hybrid, "🟢 Hybrid Fusion (RRF)")
+
+    # 3. Hybrid RRF
+    if engine.vector_store.is_indexed():
+        try:
+            t0 = time.time()
+            hybrid_res = engine.retriever.retrieve(query, top_k=top_k, use_hybrid=True)
+            t_hybrid = time.time() - t0
+            out_hybrid = format_box(hybrid_res, t_hybrid, "🟢 Hybrid Fusion (RRF)")
+        except Exception as e:
+            out_hybrid = f"### 🟢 Hybrid Fusion (RRF)\n*Error: {e}*"
+    else:
+        out_hybrid = "### 🟢 Hybrid Fusion (RRF)\n*Hybrid fusion requires both FAISS and BM25. Please build the FAISS index to enable hybrid retrieval.*"
 
     return out_dense, out_sparse, out_hybrid
 
@@ -673,7 +694,7 @@ def on_run_benchmark(top_k: int, use_hybrid: bool, max_qs: int, api_key: str):
         engine.set_api_key(api_key.strip())
 
     if not engine.vector_store.is_indexed():
-        return "⚠️ Please build index before running benchmark."
+        return "⚠️ Please build index before running benchmark. Navigate to the '⚙️ Corpus & Index Status' tab and click '⚡ Rebuild FAISS Index'.", pd.DataFrame()
 
     res = evaluate_retrieval_and_generation(
         top_k=top_k,
@@ -821,12 +842,12 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
     </div>
     """)
 
-    with gr.Tabs(selected="chat_tab") as tabs:
+    with gr.Tabs() as tabs:
 
         # -------------------------------------------------------------
-        # TAB 0: Autonomous Agentic AI Assistant (Extension)
+        # TAB 0: Autonomous Agentic AI Assistant (Assignment 7)
         # -------------------------------------------------------------
-        with gr.TabItem("🤖 Agentic Assistant (Autonomous ReAct)", id="agent_tab"):
+        with gr.TabItem("🤖 Agentic Assistant (Assignment 7)", id="agent_tab"):
             gr.Markdown("### 🤖 Autonomous Agentic Assistant (Think → Act → Observe → Repeat)")
             gr.Markdown(
                 "An autonomous agent built from scratch in Python (no LangChain/LlamaIndex) that dynamically selects tools, "
