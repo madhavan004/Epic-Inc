@@ -15,9 +15,11 @@ Features from 8_extensions.md:
 """
 import json
 import os
+import socket
 import sys
 import time
 from datetime import datetime
+from html import escape
 from pathlib import Path
 from typing import List, Tuple, Dict, Any
 
@@ -223,6 +225,541 @@ CUSTOM_CSS = """
     padding: 16px 20px;
     margin-bottom: 15px;
 }
+
+:root,
+.dark {
+    color-scheme: light;
+    --ui-bg: #f3f7f3;
+    --ui-surface: #ffffff;
+    --ui-soft: #eaf2ec;
+    --ui-ink: #1c3029;
+    --ui-muted: #66766e;
+    --ui-line: #d9e4dc;
+    --ui-green: #176b52;
+    --ui-green-hover: #10523f;
+    --ui-coral: #bd674c;
+    --body-background-fill: var(--ui-bg);
+    --background-fill-primary: var(--ui-surface);
+    --background-fill-secondary: var(--ui-soft);
+    --block-background-fill: var(--ui-surface);
+    --body-text-color: var(--ui-ink);
+    --block-label-text-color: var(--ui-muted);
+    --border-color-primary: var(--ui-line);
+    --button-primary-background-fill: var(--ui-green);
+    --button-primary-background-fill-hover: var(--ui-green-hover);
+    --button-primary-text-color: #ffffff;
+}
+
+body.dark,
+gradio-app {
+    --body-background-fill: #f3f7f3 !important;
+    --background-fill-primary: #ffffff !important;
+    --background-fill-secondary: #eaf2ec !important;
+    --block-background-fill: #ffffff !important;
+    --body-text-color: #1c3029 !important;
+    --block-label-text-color: #66766e !important;
+    --border-color-primary: #d9e4dc !important;
+    --button-primary-background-fill: #176b52 !important;
+    --button-primary-background-fill-hover: #10523f !important;
+    --button-primary-text-color: #ffffff !important;
+}
+
+gradio-app {
+    background: #f3f7f3 !important;
+    color: #1c3029 !important;
+}
+
+html,
+body {
+    background: var(--ui-bg) !important;
+    color: var(--ui-ink) !important;
+}
+
+.gradio-container {
+    max-width: 1420px !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    padding: 24px clamp(14px, 3vw, 42px) 48px !important;
+    color: var(--ui-ink) !important;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif !important;
+}
+
+.gradio-container h1,
+.gradio-container h2,
+.gradio-container h3,
+.gradio-container h4 {
+    color: var(--ui-ink) !important;
+    font-family: Georgia, 'Times New Roman', serif !important;
+    font-weight: 600 !important;
+}
+
+.gradio-container p,
+.gradio-container label,
+.gradio-container li,
+.gradio-container .prose {
+    color: var(--ui-ink);
+}
+
+.cyber-header {
+    background: linear-gradient(112deg, #153b31 0%, #1d5945 72%, #286b50 100%);
+    border: 1px solid #2b6d53;
+    border-radius: 10px;
+    padding: 26px clamp(18px, 3vw, 34px);
+    margin-bottom: 18px;
+    box-shadow: 0 12px 30px rgba(24, 62, 47, 0.12);
+}
+
+.cyber-header::before {
+    height: 4px;
+    background: linear-gradient(90deg, #e6b84f 0%, #f0d184 38%, rgba(240, 209, 132, 0) 100%);
+}
+
+.header-title-text {
+    color: #fffdf5;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 30px;
+    font-weight: 600;
+}
+
+.header-sub-text {
+    color: #d5e5dc;
+    line-height: 1.6;
+}
+
+.header-sub-text em {
+    color: #edf4ef;
+}
+
+.badge-pill {
+    padding: 5px 10px;
+    border-radius: 4px;
+    font-size: 10px;
+    letter-spacing: 0;
+}
+
+.badge-blue,
+.badge-purple,
+.badge-green,
+.badge-amber {
+    color: #f7fbf8;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.session-panel {
+    background: var(--ui-surface) !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 8px !important;
+    padding: 18px !important;
+    box-shadow: 0 5px 18px rgba(27, 59, 43, 0.045);
+}
+
+.gradio-container [role="tablist"] {
+    gap: 4px;
+    border-bottom: 1px solid var(--ui-line) !important;
+}
+
+.gradio-container [role="tab"] {
+    color: var(--ui-muted) !important;
+    border-radius: 6px 6px 0 0 !important;
+    font-weight: 600 !important;
+}
+
+.gradio-container [role="tab"][aria-selected="true"] {
+    color: var(--ui-green) !important;
+    background: #e7f0e9 !important;
+    box-shadow: inset 0 -2px 0 var(--ui-green) !important;
+}
+
+.gradio-container button {
+    border-radius: 6px !important;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif !important;
+    font-weight: 600 !important;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.gradio-container button.primary,
+.gradio-container button[variant="primary"] {
+    background: var(--ui-green) !important;
+    border-color: var(--ui-green) !important;
+    color: #ffffff !important;
+}
+
+.gradio-container button.primary:hover,
+.gradio-container button[variant="primary"]:hover {
+    background: var(--ui-green-hover) !important;
+}
+
+.gradio-container button.secondary {
+    background: #edf4ee !important;
+    border-color: #d5e3d8 !important;
+    color: #23523f !important;
+}
+
+.gradio-container button.secondary:hover {
+    background: #e1eee4 !important;
+    border-color: #b9d1c0 !important;
+}
+
+.gradio-container input,
+.gradio-container textarea,
+.gradio-container select,
+.gradio-container [role="textbox"] {
+    background: #ffffff !important;
+    border-color: #cbd9cf !important;
+    border-radius: 6px !important;
+    color: var(--ui-ink) !important;
+}
+
+.gradio-container input:focus,
+.gradio-container textarea:focus,
+.gradio-container select:focus {
+    border-color: var(--ui-green) !important;
+    box-shadow: 0 0 0 3px rgba(23, 107, 82, 0.12) !important;
+}
+
+.gradio-container .chatbot,
+.gradio-container [data-testid="chatbot"] {
+    background: #ffffff !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 8px !important;
+}
+
+.gradio-container .block,
+.gradio-container .form {
+    border-color: var(--ui-line) !important;
+}
+
+.citation-card {
+    background: #f7faf7 !important;
+    border-color: #cbded0 !important;
+    border-left-color: var(--ui-green) !important;
+    border-radius: 0 6px 6px 0 !important;
+    color: var(--ui-ink) !important;
+}
+
+.citation-card:hover {
+    border-color: #a9c9b2 !important;
+    box-shadow: 0 4px 12px rgba(23, 107, 82, 0.08) !important;
+}
+
+.citation-meta,
+.stat-val {
+    color: var(--ui-green) !important;
+}
+
+.stat-card,
+.agent-step-container {
+    background: #f7faf7 !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: 8px !important;
+    color: var(--ui-ink) !important;
+}
+
+.stat-lbl {
+    color: var(--ui-muted) !important;
+}
+
+.agent-trace-header {
+    align-items: center;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.agent-trace-header {
+    background: #ffffff;
+    border: 1px solid var(--ui-line);
+    border-radius: 7px;
+    color: var(--ui-ink);
+    margin: 12px 0;
+    padding: 11px 14px;
+}
+
+.agent-trace-meta {
+    color: var(--ui-muted);
+    font-size: 12px;
+    margin-left: 9px;
+}
+
+.agent-status-complete,
+.agent-status-warning {
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+}
+
+.agent-status-complete {
+    background: #e4f1e7;
+    color: #23523f;
+}
+
+.agent-status-warning {
+    background: #fff0dc;
+    color: #895222;
+}
+
+.agent-step-heading {
+    color: #23523f;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.agent-step-number {
+    align-items: center;
+    background: #176b52;
+    border-radius: 50%;
+    color: #ffffff;
+    display: inline-flex;
+    flex: 0 0 26px;
+    height: 26px;
+    justify-content: center;
+    width: 26px;
+}
+
+.agent-step-container {
+    margin: 8px 0 !important;
+}
+
+.agent-action-card {
+    background: #111827;
+    border: 1px solid #273449;
+    border-left: 3px solid #8b5cf6;
+    border-radius: 7px;
+    color: #e5eaf2;
+    margin: 9px 0;
+    overflow: hidden;
+}
+
+.agent-action-heading {
+    align-items: center;
+    border-bottom: 1px solid #273449;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 11px;
+}
+
+.agent-action-step {
+    color: #c4b5fd;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.agent-action-tool {
+    background: #8a5a16;
+    border-radius: 4px;
+    color: #fff1c2 !important;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+}
+
+.agent-action-type {
+    color: #8d9bb0;
+    font-size: 10px;
+    margin-left: auto;
+    text-transform: uppercase;
+}
+
+.agent-action-body {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px 16px;
+    padding: 7px 11px 9px;
+}
+
+.agent-action-input,
+.agent-action-observation {
+    align-items: baseline;
+    display: inline-flex;
+    flex: 0 1 auto;
+    gap: 5px;
+    color: #e5eaf2;
+    min-width: 0;
+}
+
+.agent-action-observation {
+    flex: 1 1 320px;
+}
+
+.agent-action-label {
+    color: #aebbd0;
+    flex: 0 0 auto;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.agent-action-input .agent-action-value,
+.agent-action-observation .agent-action-value {
+    display: inline;
+    white-space: normal;
+}
+
+.agent-action-observation .agent-action-value {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agent-action-value {
+    color: #e5eaf2 !important;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 10px;
+    line-height: 1.4;
+    margin: 0 !important;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.agent-reasoning-card {
+    align-items: baseline;
+    display: flex;
+    flex: 1 0 100%;
+    gap: 5px;
+    min-width: 0;
+}
+
+.agent-reasoning-card .agent-action-label,
+.agent-reasoning-card .agent-action-value {
+    color: #c4b5fd !important;
+    font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
+    font-size: 12px;
+}
+
+@media (max-width: 720px) {
+    .agent-action-input {
+        flex-basis: 100%;
+    }
+
+    .agent-action-observation {
+        flex: 1 1 100%;
+    }
+}
+
+.agent-section-label {
+    color: #53665b;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+}
+
+.agent-detail,
+.agent-tool-args,
+.agent-observation-text {
+    color: inherit !important;
+    margin: 0 !important;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.agent-tool-name {
+    background: #d2e7e3 !important;
+    border: 1px solid #b7d5ce;
+    border-radius: 4px;
+    color: #174e45 !important;
+    display: inline-block;
+    font-weight: 700;
+    padding: 2px 7px;
+}
+
+.agent-tool-args,
+.agent-observation-text {
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 12px;
+    line-height: 1.55;
+    margin-top: 7px !important;
+}
+
+.agent-observation-text {
+    max-height: 240px;
+    overflow: auto;
+}
+
+.agent-runs-table [role="grid"] {
+    background: #ffffff !important;
+    color: #1c3029 !important;
+}
+
+.agent-runs-table [role="columnheader"] {
+    background: #e5f0e8 !important;
+    color: #23523f !important;
+    font-weight: 700 !important;
+}
+
+.agent-runs-table [role="gridcell"] {
+    background: #ffffff !important;
+    color: #1c3029 !important;
+}
+
+.agent-runs-table [role="rowgroup"] [role="row"]:nth-child(even) [role="gridcell"] {
+    background: #f5f8f5 !important;
+}
+
+.agent-tools-list code,
+.agent-tools-list .prose code {
+    background: #eaf2ec !important;
+    border: 1px solid #d7e4da !important;
+    border-radius: 4px !important;
+    color: #174e45 !important;
+    font-weight: 700 !important;
+    padding: 2px 5px !important;
+}
+
+.approval-banner {
+    background: #fff7e5 !important;
+    border: 1px solid #e7ca82 !important;
+    border-radius: 8px !important;
+}
+
+.metric-lbl {
+    color: var(--ui-muted) !important;
+}
+
+@media (max-width: 720px) {
+    .gradio-container {
+        padding: 12px 12px 28px !important;
+    }
+
+    .cyber-header {
+        padding: 20px 18px;
+        margin-bottom: 14px;
+    }
+
+    .header-title-text {
+        font-size: 25px;
+        line-height: 1.2;
+    }
+
+    .badge-pill {
+        margin-right: 4px;
+        margin-top: 5px;
+    }
+
+    .session-panel {
+        padding: 14px !important;
+    }
+
+    .gradio-container [role="tablist"] {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+    }
+
+    .gradio-container [role="tab"] {
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+}
 """
 
 
@@ -292,77 +829,130 @@ def format_citations_html(chunks: List[Dict[str, Any]], confidence_band: str) ->
 # =========================================================================
 
 def format_trajectory_html(trajectory: Dict[str, Any]) -> str:
-    """Renders formatted ReAct trajectory trace with steps, tool calls, and observations."""
-    if not trajectory or not trajectory.get("steps"):
-        return "<div style='color: #94a3b8; padding: 12px;'>*Autonomous agent reasoning trace will appear here after execution.*</div>"
+        """Render the agent's reasoning and tool actions as readable step cards."""
+        if not trajectory or not trajectory.get("steps"):
+                return "<div style='color: #66766e; padding: 12px;'>Autonomous agent reasoning trace will appear here after execution.</div>"
 
-    steps = trajectory.get("steps", [])
-    total_steps = len(steps)
-    latency = trajectory.get("latency_sec", 0.0)
-    cost = trajectory.get("cost_usd", 0.0)
-    status = trajectory.get("status", "completed")
+        steps = trajectory.get("steps", [])
+        total_steps = len(steps)
+        latency = trajectory.get("latency_sec", 0.0)
+        cost = trajectory.get("cost_usd", 0.0)
+        status = escape(str(trajectory.get("status", "completed")))
+        status_badge = (
+                "<span class='agent-status-complete'>Completed</span>"
+                if "completed" in status
+                else f"<span class='agent-status-warning'>{status}</span>"
+        )
 
-    status_badge = (
-        "<span style='color: #4ade80; font-weight: 700;'>✅ Completed</span>"
-        if "completed" in status
-        else f"<span style='color: #fbbf24; font-weight: 700;'>⚠️ {status}</span>"
-    )
-
-    html = f"""
-<div style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
-  <div>
-    <span style="font-weight: 700; color: #38bdf8; font-size: 14px;">🤖 ReAct Trajectory Trace</span>
-    <span style="margin-left: 8px; font-size: 12px; color: #94a3b8;">({total_steps} step{'s' if total_steps != 1 else ''})</span>
-    <span style="margin-left: 8px;">{status_badge}</span>
-  </div>
-  <div style="font-size: 12px; color: #94a3b8;">
-    ⏱️ {latency}s | 🪙 ${cost:.5f}
-  </div>
+        html = f"""
+<div class="agent-trace-header">
+    <div><strong>Agent run</strong><span class="agent-trace-meta">{total_steps} step{'s' if total_steps != 1 else ''} · {status_badge}</span></div>
+    <div class="agent-trace-meta">{latency}s · ${cost:.5f}</div>
 </div>
 """
-    for s in steps:
-        step_num = s.get("step", 1)
-        thought = s.get("thought", "")
-        tool_calls = s.get("tool_calls", [])
-        observations = s.get("observations", [])
 
-        html += f"""
-<div class="agent-step-container">
-  <div style="font-weight: 700; font-size: 12px; color: #a5b4fc; margin-bottom: 6px;">
-    📍 STEP {step_num}
-  </div>
-"""
-        if thought:
-            html += f"""
-  <div class="agent-thought-box">
-    <strong>💭 Reasoning:</strong> {thought}
-  </div>
-"""
-        for tc in tool_calls:
-            tname = tc.get("name", "unknown")
-            targs = json.dumps(tc.get("arguments", {}), indent=2)
-            html += f"""
-  <div class="agent-tool-call">
-    <div style="display: flex; justify-content: space-between;">
-      <span>🛠️ <strong>Tool Action:</strong> <code>{tname}</code></span>
-    </div>
-    <pre style="margin: 4px 0 0 0; color: #7dd3fc; font-size: 11px; overflow-x: auto;">{targs}</pre>
-  </div>
-"""
-        for obs in observations:
-            tname = obs.get("name", "tool")
-            out_str = str(obs.get("output", ""))
-            # Truncate preview if very long
-            out_display = out_str[:500] + ("..." if len(out_str) > 500 else "")
-            html += f"""
-  <div class="agent-observation-box">
-    <strong>👁️ Observation ({tname}):</strong>
-    <pre style="margin: 4px 0 0 0; font-family: monospace; white-space: pre-wrap; font-size: 11px;">{out_display}</pre>
-  </div>
-"""
-        html += "</div>"
+        for step_index, step in enumerate(steps, start=1):
+                step_number = escape(str(step.get("step", step_index)))
+                thought = step.get("thought", "")
+                tool_calls = step.get("tool_calls", [])
+                observations = step.get("observations", [])
+                observations_by_call = {
+                        observation.get("call_id"): observation
+                        for observation in observations
+                        if observation.get("call_id")
+                }
+                unmatched_observations = [
+                        observation for observation in observations
+                        if not observation.get("call_id")
+                ]
 
-    return html
+                html += '<section class="agent-step-container">'
+
+                if thought and not tool_calls:
+                        html += f"""
+    <article class="agent-action-card">
+        <div class="agent-action-heading">
+            <span class="agent-action-step">Step {step_number}</span>
+            <code class="agent-action-tool">REASONING</code>
+            <span class="agent-action-type">Autonomous Action</span>
+        </div>
+        <div class="agent-action-body">
+            <div class="agent-reasoning-card">
+                <span class="agent-action-label">Reasoning:</span>
+                <span class="agent-action-value">{escape(str(thought))}</span>
+            </div>
+        </div>
+    </article>
+"""
+
+                for tool_call in tool_calls:
+                        tool_name_raw = str(tool_call.get("name", "unknown"))
+                        tool_name = escape(tool_name_raw.upper())
+                        call_id = tool_call.get("id")
+                        observation = observations_by_call.get(call_id)
+                        if observation is None and unmatched_observations:
+                                observation = unmatched_observations.pop(0)
+
+                        arguments = escape(json.dumps(tool_call.get("arguments", {}), ensure_ascii=False))
+                        observation_html = ""
+                        if observation is not None:
+                                output = str(observation.get("output", ""))
+                                output = escape(output[:1200] + ("..." if len(output) > 1200 else ""))
+                                observation_html = f"""
+            <div class="agent-action-observation">
+                <span class="agent-action-label">Observation:</span>
+                <pre class="agent-action-value" title="{output}">{output}</pre>
+            </div>
+"""
+
+                        reasoning_html = f"""
+            <div class="agent-reasoning-card">
+                <span class="agent-action-label">Reasoning:</span>
+                <span class="agent-action-value">{escape(str(thought))}</span>
+            </div>
+""" if thought else ""
+
+                        html += f"""
+    <article class="agent-action-card">
+        <div class="agent-action-heading">
+            <span class="agent-action-step">Step {step_number}</span>
+            <code class="agent-action-tool">{tool_name}</code>
+            <span class="agent-action-type">Autonomous Action</span>
+        </div>
+        <div class="agent-action-body">
+            {reasoning_html}
+            <div class="agent-action-input">
+                <span class="agent-action-label">Inputs:</span>
+                <pre class="agent-action-value">{arguments}</pre>
+            </div>
+            {observation_html}
+        </div>
+    </article>
+"""
+
+                for observation in unmatched_observations:
+                        tool_name = escape(str(observation.get("name", "Tool")).upper())
+                        output = str(observation.get("output", ""))
+                        output = escape(output[:1200] + ("..." if len(output) > 1200 else ""))
+                        html += f"""
+    <article class="agent-action-card">
+        <div class="agent-action-heading">
+            <span class="agent-action-step">Step {step_number}</span>
+            <code class="agent-action-tool">{tool_name}</code>
+            <span class="agent-action-type">Autonomous Action</span>
+        </div>
+        <div class="agent-action-body">
+            <div class="agent-action-observation">
+                <span class="agent-action-label">Observation:</span>
+                <pre class="agent-action-value" title="{output}">{output}</pre>
+            </div>
+        </div>
+    </article>
+"""
+
+                html += "</section>"
+
+        return html
 
 
 def on_agent_submit(
@@ -883,7 +1473,7 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
 2. `calculator`: Arithmetic & stats (`simpleeval`)
 3. `quote_exact`: Full page reader (pages 1-667)
 4. `send_message`: Gated Slack/Teams dispatch
-""")
+""", elem_classes=["agent-tools-list"])
 
                 # Right Column: Chatbot, Approval Banner, & Trajectory Visualizer
                 with gr.Column(scale=8):
@@ -915,7 +1505,8 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
 
                     # Trajectory Trace Display
                     agent_trajectory_display = gr.HTML(
-                        "<div style='color: #94a3b8; padding: 12px;'>*Autonomous agent reasoning trace will appear here after execution.*</div>"
+                        "<div style='color: #66766e; padding: 12px;'>Autonomous agent reasoning trace will appear here after execution.</div>",
+                        elem_classes=["agent-trace"],
                     )
 
                     # Recent Agent Runs Inspector
@@ -925,6 +1516,7 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
                             value=on_load_agent_trajectories,
                             label="Saved ReAct Trajectories",
                             wrap=True,
+                            elem_classes=["agent-runs-table"],
                         )
 
         # -------------------------------------------------------------
@@ -1261,11 +1853,32 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
     refresh_overview_btn.click(get_dataset_overview, outputs=[dataset_overview_md])
 
 
+def get_available_port(preferred_port: int = 7860) -> int:
+    """Return a free port, falling back to a random open one if the preferred port is busy."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind(("0.0.0.0", preferred_port))
+            return preferred_port
+        except OSError:
+            pass
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("0.0.0.0", 0))
+        return sock.getsockname()[1]
+
+
 if __name__ == "__main__":
+    preferred_port = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
+    launch_port = get_available_port(preferred_port)
+    print(f"Starting Gradio on port {launch_port}")
     demo.launch(
         server_name="0.0.0.0",
-        server_port=7860,
+        server_port=launch_port,
         share=False,
-        theme=gr.themes.Soft(),
+        theme=gr.themes.Soft(
+            primary_hue="green",
+            secondary_hue="orange",
+            neutral_hue="slate",
+        ),
         css=CUSTOM_CSS,
     )
