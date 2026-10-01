@@ -60,6 +60,7 @@ A next-generation Retrieval-Augmented Generation (RAG) platform built from scrat
       - `quote_exact`: Full un-truncated page reader (pages 1 to 667) for quote, table, and author verification.
       - `send_message`: **Human-in-the-Loop** gated Slack/Teams dispatch with interactive UI approval card (MCP client & Webhook fallback).
     - **Trajectory Logging**: Granular execution trace logging (thoughts, tool calls, arguments, observations, latency, tokens, cost) saved to `data/agent_trajectories.json`.
+    - **Small Agent UI Improvements**: Show per-run token usage, retry the last question, inspect a saved run, and download the latest trace as JSON.
 
 ---
 
