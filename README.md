@@ -52,6 +52,15 @@ A next-generation Retrieval-Augmented Generation (RAG) platform built from scrat
    - Precise document + page citations (e.g. `[9781944548155.pdf, p. 182]`).
    - Rejects non-corpus questions (*"I don't have information about this in the provided documents."*).
 
+10. **Autonomous Agentic Assistant (Assignment 7)**:
+    - **ReAct Loop from Scratch**: Raw Python autonomous loop (Think 💭 → Act 🛠️ → Observe 👁️ → Repeat 🔁) with hard step cap (`max_steps=5`) and `temperature=0`. No LangChain or LlamaIndex.
+    - **Dynamic Tool Calling**:
+      - `search_corpus`: Hybrid FAISS dense semantic + BM25 sparse keyword retrieval with automatic fallback.
+      - `calculator`: Mathematical evaluation via `simpleeval` for precise arithmetic, percentages, and frequency differences.
+      - `quote_exact`: Full un-truncated page reader (pages 1 to 667) for quote, table, and author verification.
+      - `send_message`: **Human-in-the-Loop** gated Slack/Teams dispatch with interactive UI approval card (MCP client & Webhook fallback).
+    - **Trajectory Logging**: Granular execution trace logging (thoughts, tool calls, arguments, observations, latency, tokens, cost) saved to `data/agent_trajectories.json`.
+
 ---
 
 ## 📂 Repository Structure
@@ -73,6 +82,7 @@ Epic-Inc/
 │   ├── eval_results.json          # Benchmark evaluation outputs
 │   ├── cost_log.json              # Granular API cost log
 │   ├── feedback_log.json          # User feedback ratings
+│   ├── agent_trajectories.json    # Autonomous ReAct agent traces
 │   └── sessions/                  # Persistent chat session JSON files
 ├── scripts/
 │   ├── extract.py                 # PDF extraction & cleaning script
@@ -87,6 +97,7 @@ Epic-Inc/
     ├── vector_store.py            # OpenAI embeddings & FAISS vector store
     ├── retriever.py               # Hybrid retriever (FAISS + BM25 + RRF)
     ├── rag_engine.py              # Conversation memory, query expansion, citations
+    ├── agent.py                   # Autonomous ReAct Agent & tools (Assignment 7)
     ├── evaluate.py                # Automated evaluation benchmark script
     └── main.py                    # Multi-tab Gradio 6.0 Web Application
 ```
@@ -111,13 +122,17 @@ uv venv --python 3.12
 source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 
 # Install required dependencies
-uv pip install openai faiss-cpu gradio tiktoken python-dotenv rank-bm25 numpy pandas pymupdf pdfplumber beautifulsoup4
+uv pip install openai faiss-cpu gradio tiktoken python-dotenv rank-bm25 numpy pandas pymupdf pdfplumber beautifulsoup4 simpleeval mcp
 ```
 
-### 3. Configure API Key
+### 3. Configure API Key & Webhooks (Optional)
 Create a `.env` file in the project root:
 ```env
 OPENAI_API_KEY=sk-your-openai-api-key-here
+
+# Optional: External channel webhooks for Human-in-the-Loop send_message tool
+SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
+TEAMS_WEBHOOK_URL=https://outlook.office.com/webhook/...
 ```
 
 ---
@@ -125,15 +140,37 @@ OPENAI_API_KEY=sk-your-openai-api-key-here
 ## 🏃 How to Run
 
 ### 1. Launch the Web Application
-```bash
-.venv\Scripts\python.exe app/main.py
-```
+- **macOS / Linux**:
+  ```bash
+  .venv/bin/python app/main.py
+  ```
+- **Windows**:
+  ```bash
+  .venv\Scripts\python.exe app/main.py
+  ```
 Open your browser at: **`http://localhost:7860`**
+- Navigate to the **🤖 Agentic Assistant (Assignment 7)** tab to test autonomous multi-step reasoning, tool trace inspection, and the human-in-the-loop approval workflow.
+- Navigate to **💬 Research Chatbot** for standard RAG querying with multi-turn memory.
 
-### 2. Run the Evaluation Benchmark (CLI)
-```bash
-.venv\Scripts\python.exe app/evaluate.py
-```
+### 2. Run Autonomous Agent via CLI (Assignment 7)
+- **macOS / Linux**:
+  ```bash
+  .venv/bin/python app/agent.py "What is the acoustic resonance frequency range for drone MEMS gyroscopes, and what is the difference in kHz?"
+  ```
+- **Windows**:
+  ```bash
+  .venv\Scripts\python.exe app/agent.py "What is the acoustic resonance frequency range for drone MEMS gyroscopes, and what is the difference in kHz?"
+  ```
+
+### 3. Run the Evaluation Benchmark (CLI)
+- **macOS / Linux**:
+  ```bash
+  .venv/bin/python app/evaluate.py
+  ```
+- **Windows**:
+  ```bash
+  .venv\Scripts\python.exe app/evaluate.py
+  ```
 
 ---
 
