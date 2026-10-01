@@ -1264,7 +1264,7 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
 if __name__ == "__main__":
     demo.launch(
         server_name="0.0.0.0",
-        server_port=7860,
+        server_port=int(os.getenv("GRADIO_SERVER_PORT", "7860")),
         share=False,
         theme=gr.themes.Soft(),
         css=CUSTOM_CSS,
