@@ -615,6 +615,17 @@ class AgenticAssistant:
                 messages=messages,
                 temperature=temperature,
             )
+            if fallback_resp.usage:
+                prompt_tokens = fallback_resp.usage.prompt_tokens
+                completion_tokens = fallback_resp.usage.completion_tokens
+                trajectory["total_prompt_tokens"] += prompt_tokens
+                trajectory["total_completion_tokens"] += completion_tokens
+                fallback_cost = (
+                    (prompt_tokens / 1000.0) * COST_GPT4O_MINI_INPUT_1K
+                    + (completion_tokens / 1000.0) * COST_GPT4O_MINI_OUTPUT_1K
+                )
+                trajectory["cost_usd"] += fallback_cost
+                self.total_cost_usd += fallback_cost
             final_answer = fallback_resp.choices[0].message.content or ""
             trajectory["status"] = "completed_at_cap"
 

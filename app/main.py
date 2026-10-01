@@ -988,13 +988,18 @@ def on_agent_submit(
         steps_count = len(res.get("steps", []))
         latency = res.get("latency_sec", 0.0)
         cost = res.get("cost_usd", 0.0)
+        prompt_tokens = res.get("total_prompt_tokens", 0)
+        completion_tokens = res.get("total_completion_tokens", 0)
         pending = res.get("pending_approval")
 
         chat_history.append({"role": "user", "content": message})
         chat_history.append({"role": "assistant", "content": answer})
 
         traj_html = format_trajectory_html(res)
-        stats_msg = f"⚡ Latency: {latency}s | 🪙 Run Cost: ${cost:.5f} | 📊 Steps Taken: {steps_count}/{max_steps}"
+        stats_msg = (
+            f"⚡ {latency}s | 🪙 ${cost:.5f} | 📊 {steps_count}/{max_steps} steps | "
+            f"Tokens: {prompt_tokens:,} in / {completion_tokens:,} out"
+        )
 
         # Human-in-the-loop approval banner check
         if pending:
@@ -1017,6 +1022,19 @@ The agent has staged an external message to post to **`{channel}`**:
         chat_history.append({"role": "user", "content": message})
         chat_history.append({"role": "assistant", "content": err_str})
         return chat_history, "", f"Error: {str(e)}", gr.update(visible=False), "", ""
+
+
+def on_retry_agent(
+    chat_history: List[Dict[str, str]],
+    max_steps: int,
+    temp: float,
+    api_key: str,
+):
+    last_question = next(
+        (item.get("content", "") for item in reversed(chat_history) if item.get("role") == "user"),
+        "",
+    )
+    return on_agent_submit(last_question, chat_history, max_steps, temp, api_key)
 
 
 def on_approve_agent_message(prop_id: str):
@@ -1060,6 +1078,52 @@ def on_load_agent_trajectories():
         })
 
     return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["Run ID", "Timestamp", "Question", "Steps", "Tools Called", "Latency (s)", "Cost ($)", "Status"])
+
+
+def get_agent_run_choices():
+    choices = []
+    for trajectory in AgenticAssistant.load_recent_trajectories(limit=25):
+        run_id = trajectory.get("run_id", "")
+        if not run_id:
+            continue
+        question = trajectory.get("question", "").replace("\n", " ").strip()
+        question_preview = question[:55] + ("..." if len(question) > 55 else "")
+        timestamp = trajectory.get("timestamp", "")[:16].replace("T", " ")
+        choices.append((f"{timestamp} | {question_preview}", run_id))
+    return choices
+
+
+def on_refresh_agent_history():
+    return on_load_agent_trajectories(), gr.update(choices=get_agent_run_choices(), value=None)
+
+
+def on_inspect_agent_run(run_id: str):
+    if not run_id:
+        return "Select a saved run to inspect.", ""
+    trajectory = next(
+        (item for item in AgenticAssistant.load_recent_trajectories(limit=100) if item.get("run_id") == run_id),
+        None,
+    )
+    if trajectory is None:
+        return "That run is no longer available in the saved history.", ""
+    return format_trajectory_html(trajectory), f"Showing saved run `{run_id}`."
+
+
+def on_export_latest_agent_run():
+    trajectories = AgenticAssistant.load_recent_trajectories(limit=1)
+    if not trajectories:
+        return None
+    trajectory = trajectories[0]
+    run_id = "".join(
+        character for character in str(trajectory.get("run_id", "latest"))
+        if character.isalnum() or character in "-_"
+    ) or "latest"
+    export_dir = AGENT_TRAJECTORIES_PATH.parent / "agent_exports"
+    export_dir.mkdir(parents=True, exist_ok=True)
+    export_path = export_dir / f"{run_id}.json"
+    with open(export_path, "w", encoding="utf-8") as export_file:
+        json.dump(trajectory, export_file, indent=2, ensure_ascii=False)
+    return str(export_path)
 
 
 # =========================================================================
@@ -1499,6 +1563,7 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
                             scale=8,
                         )
                         agent_send_btn = gr.Button("Run Agent 🤖", variant="primary", scale=2)
+                        agent_retry_btn = gr.Button("Retry Last", size="sm")
                         agent_clear_btn = gr.Button("Clear 🗑️", scale=1)
 
                     agent_status_bar = gr.Markdown("Ready.", elem_classes=["metric-lbl"])
@@ -1511,13 +1576,25 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
 
                     # Recent Agent Runs Inspector
                     with gr.Accordion("📜 Recent Agent Execution Trajectories (from data/agent_trajectories.json)", open=False):
-                        btn_refresh_trajectories = gr.Button("Refresh Trajectory Logs 🔄", size="sm")
+                        with gr.Row():
+                            btn_refresh_trajectories = gr.Button("Refresh History", size="sm")
+                            agent_run_selector = gr.Dropdown(
+                                label="Saved run",
+                                choices=get_agent_run_choices(),
+                                value=None,
+                                scale=5,
+                            )
+                            btn_inspect_agent_run = gr.Button("Inspect Run", size="sm")
+                        agent_history_status = gr.Markdown("")
                         agent_trajectories_table = gr.DataFrame(
                             value=on_load_agent_trajectories,
                             label="Saved ReAct Trajectories",
                             wrap=True,
                             elem_classes=["agent-runs-table"],
                         )
+                        with gr.Row():
+                            btn_export_agent_run = gr.Button("Export Latest Trace", size="sm")
+                            agent_trace_download = gr.File(label="JSON trace", interactive=False, scale=3)
 
         # -------------------------------------------------------------
         # TAB 1: Main AI Research Assistant
@@ -1715,6 +1792,12 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
         outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
     ).then(lambda: "", outputs=[agent_msg_input])
 
+    agent_retry_btn.click(
+        on_retry_agent,
+        inputs=[agent_chatbot, agent_max_steps, agent_temp, agent_api_key],
+        outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
+    )
+
     agent_clear_btn.click(
         lambda: ([], "", "Cleared conversation.", gr.update(visible=False), "", ""),
         outputs=[agent_chatbot, agent_trajectory_display, agent_status_bar, agent_approval_group, agent_approval_md, agent_pending_prop_id],
@@ -1734,8 +1817,17 @@ with gr.Blocks(title="EPIC INC — UAS Cyber RAG System") as demo:
 
     # Refresh trajectory logs
     btn_refresh_trajectories.click(
-        on_load_agent_trajectories,
-        outputs=[agent_trajectories_table],
+        on_refresh_agent_history,
+        outputs=[agent_trajectories_table, agent_run_selector],
+    )
+    btn_inspect_agent_run.click(
+        on_inspect_agent_run,
+        inputs=[agent_run_selector],
+        outputs=[agent_trajectory_display, agent_history_status],
+    )
+    btn_export_agent_run.click(
+        on_export_latest_agent_run,
+        outputs=[agent_trace_download],
     )
 
     # Agent quick test pills
